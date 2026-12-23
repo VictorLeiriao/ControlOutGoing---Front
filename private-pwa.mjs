@@ -7,7 +7,7 @@ const root = new URL('./dist/', import.meta.url)
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' }
 const files = new Map()
 for (const path of ['index.html', 'manifest.webmanifest', 'sw.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'vite.svg',
-  ...readdirSync(new URL('assets/', root)).filter(x => /^index-[\w-]+\.(js|css)$/.test(x)).map(x=>'assets/'+x)]) {
+  ...readdirSync(new URL('assets/', root)).filter(x => /^[a-zA-Z0-9_]+-[\w-]+\.(js|css)$/.test(x)).map(x=>'assets/'+x)]) {
   files.set('/'+path, readFileSync(new URL(path, root)))
 }
 http.createServer((req, res) => {

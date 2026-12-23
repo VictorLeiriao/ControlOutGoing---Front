@@ -381,6 +381,14 @@ class ApiService {
   }
 
   async logout(): Promise<void> {
+    const device='personal.v1.'+tokenSession(this.token)?.owner+'.device'
+    if(localStorage.getItem(device)){
+      try {
+        const worker=await navigator.serviceWorker.getRegistration()
+        await (await worker?.pushManager.getSubscription())?.unsubscribe()
+        localStorage.removeItem(device)
+      }catch{throw Error('Desative as notificações antes de sair.')}
+    }
     try {
       await this.makeRequest('/user/logout', {
         method: 'POST',

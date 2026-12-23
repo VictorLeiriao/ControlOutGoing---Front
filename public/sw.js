@@ -44,3 +44,10 @@ self.addEventListener('notificationclick', event => {
   event.notification.close()
   event.waitUntil(self.clients.openWindow('/meu-dia'))
 })
+
+self.addEventListener('push', event => {
+  const data = event.data?.json()
+  event.waitUntil(self.registration.showNotification('Meu dia', {
+    body: data?.body || 'Consulte sua agenda', icon: '/icon-192.png'
+  }))
+})

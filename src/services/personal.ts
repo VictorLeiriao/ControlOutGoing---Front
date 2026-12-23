@@ -1,3 +1,4 @@
+import {prefix,upload} from './diarySync'
 import { useState } from 'react'
 import { session } from './expenseQueue'
 
@@ -8,6 +9,8 @@ export function useRows<T>(name:string) {
     try {
       if (!session() || key !== 'personal.v1.' + session()!.owner + '.' + name) throw Error()
       localStorage.setItem(key,JSON.stringify(next))
+      localStorage.setItem('dirty.'+key,'yes')
+      if(localStorage.getItem(prefix()+'sync'))void upload(key).catch(()=>{})
       set(next)
       return true
     } catch { alert('Não foi possível salvar. Verifique sua sessão e o espaço disponível.'); return false }

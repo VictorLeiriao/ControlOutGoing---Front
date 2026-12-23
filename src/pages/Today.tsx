@@ -83,7 +83,7 @@ function Day({ now }: {now: Date}) {
               </li>
             })}
           </ul>
-          <p className="text-xs text-slate-500 mt-2">As conclusões de hoje ficam neste aparelho.</p>
+          <p className="text-xs text-slate-500 mt-2">Sincronize pelo Cronograma para levar suas conclusões a outro aparelho.</p>
         </> : <>
           <p className="mt-4 text-slate-600">Inclua uma atividade na rotina semanal para vê-la aqui no dia escolhido.</p>
           <Link className={link+' mt-2'} to="/agenda">Criar atividade <ArrowRight size={16}/></Link>

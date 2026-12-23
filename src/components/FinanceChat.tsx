@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Bot, MessageCircle, Send, X } from 'lucide-react'
 import api from '../services/ApiService'
 
+import {mealDraft,water,Entry} from './Diary'
+import {prefix,upload} from '../services/diarySync'
 type Choice = { label: string, id: string }
 type Reply = { turn: string, messages: string[], buttons: Choice[][], refresh: boolean }
 type Line = { text: string, mine?: boolean }
@@ -12,6 +14,20 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
   const [lines, setLines] = useState<Line[]>([])
   const [reply, setReply] = useState<Reply>()
   const [draft, setDraft] = useState('')
+  const [preview,review]=useState<ReturnType<typeof mealDraft>>([])
+  const [choices,pick]=useState<number[]>([])
+  const [meal,category]=useState('Almoço')
+  function confirmMeal(){
+    const key=prefix()+'nutrition.'+new Date().toLocaleDateString('sv-SE')
+    const entries:Entry[]=preview.map((r,i)=>r.name==='agua'?water(r.grams):{...r.options[choices[i]],grams:r.grams,meal})
+    try{
+      const rows=JSON.parse(localStorage.getItem(key)||'[]')
+      localStorage.setItem(key,JSON.stringify([...rows,...entries]))
+      localStorage.setItem('dirty.'+key,'yes')
+      if(localStorage.getItem(prefix()+'sync'))void upload(key).catch(()=>{})
+      review([]);setDraft('');setLines(old=>[...old,{text:'Registrado no diário de hoje.'}]);onChange()
+    }catch{alert('Erro ao registrar a refeição.')}
+  }
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -38,6 +54,13 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
 
   async function send(text: string, button?: string) {
     if (busy || !text.trim()) return
+    if(!button&&/^(comi|bebi|tomei|refeição|\/comida)\b/i.test(text)){
+      const items=mealDraft(text)
+      review(items);pick(items.map(()=>-1))
+      if(!items.length)setLines(old=>[...old,{text:'Exemplo: comi 150 g de arroz e tomei 300 ml de água.'}])
+      return
+    }
+    review([])
     setBusy(true)
     if (lines.length) setLines(old => [...old, { text, mine: true }])
     try {
@@ -45,6 +68,7 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
         method: 'POST',
         body: JSON.stringify({ turn: reply?.turn, text: button ? undefined : text, button })
       })
+      if(!Array.isArray(result.messages)||!Array.isArray(result.buttons))throw Error()
       setReply(result)
       setDraft('')
       setLines(old => [...old, ...result.messages.map(text => ({ text }))].slice(-80))
@@ -56,7 +80,7 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
         : status === 401 || status === 403 ? 'Sessão inválida. Entre novamente para usar o chat.'
         : status === 400 ? 'Mensagem inválida. Toque em Menu e confira o formato.'
         : status ? `Erro do servidor (HTTP ${status}). Confira seus registros antes de repetir.`
-        : 'Sem resposta. Verifique a conexão e confira seus registros antes de repetir. Toque em Menu para voltar.'
+        : 'Chat financeiro indisponível. Para registrar alimentos aqui, digite Comi 150 g de arroz.'
       setLines(old => [...old, { text: message }])
     } finally {
       setBusy(false)
@@ -84,6 +108,17 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
               (mine ? 'ml-auto bg-primary-600 text-white rounded-br-sm' : 'bg-white text-gray-800 rounded-bl-sm')}>{text}</div>)}
           {busy && <p role="status">Processando…</p>}
         </div>
+        {preview.length>0&&<div className="rounded-xl bg-white p-3 space-y-3">
+          <strong>Revise os itens identificados para hoje</strong>
+          <select className="w-full border p-2" value={meal} onChange={e=>category(e.target.value)}>{['Café da manhã','Almoço','Jantar','Lanche'].map(m=><option key={m}>{m}</option>)}</select>
+          {preview.map((r,i)=><div key={i}>{r.grams} {r.liquid?'ml':'g'} · {r.name}
+            {r.liquid!==(r.name==='agua')?<p>Use ml para água e g para alimentos.</p>:r.options.length?
+            <select className="w-full p-2 border" value={choices[i]} onChange={e=>pick(choices.map((v,j)=>i===j?+e.target.value:v))}>
+              <option value="-1">Selecionar alimento</option>
+              {r.options.map((f,j)=><option key={j} value={j}>{f.name} · {f.v[0]==null?'sem kcal':Math.round(f.v[0]*r.grams/100)+' kcal'}</option>)}</select>:<p>Não encontrado. Edite a mensagem.</p>}</div>)}
+          <button className="btn btn-primary p-3" disabled={preview.some((r,i)=>choices[i]<0||r.liquid!==(r.name==='agua')||r.grams<=0||r.grams>10000)} onClick={confirmMeal}>Confirmar registro</button>
+          <button className="p-2" onClick={()=>review([])}>Cancelar</button>
+        </div>}
         {!busy && reply?.buttons.map((row, i) =>
           <div key={i} className="flex gap-2 mb-2 flex-wrap">
             {row.map(b => <button key={b.id} onClick={() => send(b.label, b.id)}
@@ -91,9 +126,9 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
           </div>)}
       </div>
       <form className="flex gap-2 p-3 border-t" onSubmit={e => { e.preventDefault(); void send(draft.trim()) }}>
-        <textarea rows={2} maxLength={4096} aria-label="Mensagem" placeholder="Mensagem ou /menu"
+        <textarea rows={2} maxLength={4096} aria-label="Mensagem" placeholder="Comi 150 g de arroz ou /menu"
           className="min-w-0 flex-1 resize-none rounded-xl bg-gray-100 px-3 py-2 text-base"
-          value={draft} readOnly={busy} onChange={e => setDraft(e.target.value)}
+          value={draft} readOnly={busy} onChange={e => {review([]);setDraft(e.target.value)}}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) {
               e.preventDefault()

@@ -23,7 +23,7 @@ export function AlertButton(){
  localStorage.setItem(key(),'yes');set(true);status('Alerta de teste enviado.')
  }catch{status('Não foi possível enviar o teste. Use o Calendário.')}
  }}>{active?'Desativar alertas no app':'Ativar e testar alertas'}</button>
- <p>Com o app aberto, avisamos na antecedência escolhida. Para receber com o app fechado, exporte a semana e importe no Calendário. Usar ambos pode gerar dois avisos.</p>
+ <p>Estes alertas funcionam com o app aberto. O push tem prioridade. Se usar o Calendário junto, você pode receber dois avisos.</p>
  <p role="status">{msg}</p></div>
 }
 
@@ -31,7 +31,7 @@ export default function Reminders(){
  useEffect(()=>{
  async function check(){
  const user=session()
- if(!user||localStorage.getItem(key())!=='yes'||!('Notification' in window)||Notification.permission!=='granted')return
+ if(!user||localStorage.getItem('personal.v1.'+user.owner+'.device')||localStorage.getItem(key())!=='yes'||!('Notification' in window)||Notification.permission!=='granted')return
  const prefix='personal.v1.'+user.owner+'.'
  const read=(name:string)=>JSON.parse(localStorage.getItem(prefix+name)||'[]')
  const now=new Date()

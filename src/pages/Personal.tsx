@@ -1,3 +1,4 @@
+import DiarySync from '../components/DiarySync'
 import { AlertButton } from '../components/Reminders'
 import { useState } from 'react'
 import { Asset, Task, money, useRows } from '../services/personal'
@@ -5,7 +6,7 @@ import { Asset, Task, money, useRows } from '../services/personal'
 const panel = 'rounded-xl bg-white shadow-sm p-4 space-y-3'
 const field = 'border rounded-lg p-3 w-full min-w-0 bg-white'
 const action = 'btn btn-primary p-3'
-const note = <p className="text-sm text-gray-600">Salvo só neste aparelho e nesta conta. Limpar os dados do site apaga estes registros.</p>
+const note = <p className="text-sm text-gray-600">Salvo neste aparelho. Use Sincronizar diário para manter uma cópia no servidor.</p>
 
 const days = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
 const pad = (n:number)=>String(n).padStart(2,'0')
@@ -44,7 +45,7 @@ export function Agenda(){
   const [form,set]=useState(blank)
   const list=rows.filter(t=>t.day===day).sort((a,b)=>a.time.localeCompare(b.time))
   return <section className="max-w-2xl mx-auto space-y-4">
-    <h1 className="text-2xl font-bold">Cronograma</h1><AlertButton/>
+    <h1 className="text-2xl font-bold">Cronograma</h1><DiarySync/><AlertButton/>
     <div className="grid grid-cols-7 gap-1">{days.map((d,i)=>
       <button key={d} aria-pressed={day===i} className={'btn py-3 '+(day===i?'btn-primary':'bg-white')}
         onClick={()=>{select(i);set({...blank,day:i})}}>{d}</button>)}</div>
