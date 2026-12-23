@@ -113,6 +113,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
           <SyncBanner login={() => { apiService.removeToken(); onLogout(); }} />
         </header>
         <main key={location.pathname + revision} className="flex-1 min-h-0 overflow-auto p-4 sm:p-6 lg:p-8 !pb-24">
+          {import.meta.env.VITE_DIARY_BETA==='1'&&<p className="mb-3 text-xs rounded-lg p-2 bg-amber-100 text-amber-900">Meu dia · TESTE · Finanças somente para consulta</p>}
           {children}
         </main>
       </div>
