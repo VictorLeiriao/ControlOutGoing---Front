@@ -1,3 +1,4 @@
+import Today from './pages/Today'
 import { Agenda, Assets } from './pages/Personal'
 import SyncCenter from './pages/SyncCenter';
 import { useEffect, useState } from 'react';
@@ -40,10 +41,13 @@ function App() {
           <Route path="/sync" element={isAuthenticated ?
             <Layout onLogout={handleLogout}><SyncCenter /></Layout> :
             <Navigate to="/auth" replace />} />
+          <Route path="/meu-dia" element={isAuthenticated ?
+            <Layout onLogout={handleLogout}><Today /></Layout> :
+            <Navigate to="/auth" replace />} />
           <Route path="/agenda" element={isAuthenticated ?
             <Layout onLogout={handleLogout}><Agenda /></Layout> :
             <Navigate to="/auth" replace />} />
-          <Route path="/assets" element={isAuthenticated ?
+          <Route path="/patrimonio" element={isAuthenticated ?
             <Layout onLogout={handleLogout}><Assets /></Layout> :
             <Navigate to="/auth" replace />} />
           {/* Rota de Autenticação */}
@@ -53,7 +57,7 @@ function App() {
               !isAuthenticated ? (
                 <AuthPage onLogin={handleLogin} />
               ) : (
-                <Navigate to={navigator.onLine && !session()?.expired ? "/dashboard" : "/expenses"} replace />
+                <Navigate to={navigator.onLine && !session()?.expired ? "/meu-dia" : "/expenses"} replace />
               )
             } 
           />
@@ -172,7 +176,7 @@ function App() {
 
           {/* Redirecionamentos de Fallback */}
           <Route path="/" element={<Navigate to="/auth" replace />} />
-          <Route path="*" element={<Navigate to={isAuthenticated ? "/dashboard" : "/auth"} replace />} />
+          <Route path="*" element={<Navigate to={isAuthenticated ? "/meu-dia" : "/auth"} replace />} />
         </Routes>
       </div>
     </Router>

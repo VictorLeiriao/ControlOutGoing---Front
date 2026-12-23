@@ -1,26 +1,11 @@
 import { useState } from 'react'
-import { session } from '../services/expenseQueue'
+import { Asset, Task, money, useRows } from '../services/personal'
 
 const panel = 'rounded-xl bg-white shadow-sm p-4 space-y-3'
 const field = 'border rounded-lg p-3 w-full min-w-0 bg-white'
 const action = 'btn btn-primary p-3'
 const note = <p className="text-sm text-gray-600">Salvo só neste aparelho e nesta conta. Limpar os dados do site apaga estes registros.</p>
 
-function useRows<T>(name:string) {
-  const key = 'personal.v1.' + session()!.owner + '.' + name
-  const [rows,set] = useState<T[]>(()=>JSON.parse(localStorage.getItem(key) || '[]'))
-  function save(next:T[]) {
-    try {
-      if (!session() || key !== 'personal.v1.' + session()!.owner + '.' + name) throw Error()
-      localStorage.setItem(key,JSON.stringify(next))
-      set(next)
-      return true
-    } catch { alert('Não foi possível salvar. Verifique sua sessão e o espaço disponível.'); return false }
-  }
-  return [rows,save] as const
-}
-
-type Task = {id:string,day:number,time:string,title:string,minutes:number}
 const days = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
 const pad = (n:number)=>String(n).padStart(2,'0')
 async function calendar(tasks:Task[]) {
@@ -94,8 +79,6 @@ export function Agenda(){
   </section>
 }
 
-type Asset={id:string,month:string,bank:string,title:string,cents:number}
-const money=(n:number)=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
 export function Assets(){
   const [rows,save]=useRows<Asset>('assets')
   const now=new Date()

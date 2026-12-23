@@ -3,7 +3,7 @@ import FinanceChat from './FinanceChat';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
-  RefreshCw, CalendarDays, PieChart,
+  Sun, RefreshCw, CalendarDays, PieChart,
   LayoutDashboard, 
   TrendingUp, 
   DollarSign, 
@@ -29,6 +29,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
   const [revision, refresh] = React.useReducer(n => n + 1, 0);
 
   const navigation = [
+    { name: 'Meu dia', href: '/meu-dia', icon: Sun },
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Tipos de Renda', href: '/income-types', icon: TrendingUp },
     { name: 'Rendas', href: '/income', icon: DollarSign },
@@ -38,12 +39,13 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
     { name: 'Tipos de Investimento', href: '/investment-types', icon: BarChart3 },
     { name: 'Investimentos', href: '/investments', icon: LineChart },
     { name: 'Cronograma', href: '/agenda', icon: CalendarDays },
-    { name: 'Distribuição de ativos financeiros', href: '/assets', icon: PieChart },
+    { name: 'Distribuição de ativos financeiros', href: '/patrimonio', icon: PieChart },
     { name: 'Sincronização', href: '/sync', icon: RefreshCw },
   ];
 
   const more = React.useRef<HTMLDialogElement>(null);
-  const primary = [navigation[0], navigation[3], navigation[2], navigation[7]];
+  const primary = ['/meu-dia', '/expenses', '/income', '/investments'].map(href =>
+    navigation.find(item => item.href === href)!);
   const secondary = navigation.filter(item => !primary.includes(item));
 
   const handleLogout = async () => {
@@ -116,7 +118,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
       <nav aria-label="Navegação principal" className="mobile-nav lg:hidden grid grid-cols-5 shrink-0 bg-white border-t text-gray-500">
         {primary.map(({ href, icon: Icon }, index) => (
           <Link key={href} to={href} aria-current={location.pathname === href ? 'page' : undefined}>
-            <Icon size={21} />{['Início', 'Gastos', 'Rendas', 'Investir'][index]}
+            <Icon size={21} />{['Meu dia', 'Gastos', 'Rendas', 'Investir'][index]}
           </Link>
         ))}
         <button onClick={() => more.current?.showModal()} aria-haspopup="dialog"
