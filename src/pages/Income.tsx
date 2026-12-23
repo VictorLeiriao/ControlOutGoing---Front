@@ -1,8 +1,13 @@
+import QueuePanel from '../components/QueuePanel'
+import { queueChange } from '../services/expenseQueue'
+import { Schedule, ScheduleBadge, SchedulePicker } from '../components/Schedule';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Edit, Trash2, X, CheckCircle, AlertCircle } from 'lucide-react';
 import apiService, { ApiError, IncomeType, UserIncomeRequest } from '../services/ApiService';
 
 interface IncomeEntry {
+  isRecurring?: boolean;
+  startDate?: string;
   id: number;
   idIncome: number;
   incomeType: string;
@@ -11,6 +16,7 @@ interface IncomeEntry {
 }
 
 const Income: React.FC = () => {
+  const [schedule, setSchedule] = useState<Schedule>('once');
   const [form, setForm] = useState({
     incomeType: '',
     value: '',
@@ -22,7 +28,8 @@ const Income: React.FC = () => {
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<IncomeEntry | null>(null)
+  const editingId = editing?.id
 
   const today = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(today.getMonth() + 1);
@@ -62,6 +69,8 @@ const Income: React.FC = () => {
       const incomesResp = await apiService.getUserIncomes(dateParam);
       
       const mapped = incomesResp.value.map(apiIncome => ({
+        isRecurring: apiIncome.isRecurring,
+        startDate: apiIncome.startDate,
         id: apiIncome.id,
         idIncome: apiIncome.idIncome,
         incomeType: typesResp.value.find(t => t.id === apiIncome.idIncome)?.name || 'Desconhecido',
@@ -70,7 +79,8 @@ const Income: React.FC = () => {
       }));
       setIncomes(mapped);
     } catch (err) {
-      setError((err as ApiError).message || 'Erro ao carregar dados.');
+      setIncomes([]);
+      if ((err as ApiError).status !== 404) setError((err as ApiError).message || 'Erro ao carregar dados.');
     } finally {
       setIsLoading(false);
     }
@@ -79,29 +89,32 @@ const Income: React.FC = () => {
   useEffect(() => { fetchAllData(); }, [fetchAllData]);
 
   const handleEditClick = (income: IncomeEntry) => {
-    setEditingId(income.id);
+    setSchedule(income.isRecurring ? 'monthly' : 'once');
+    setEditing(income);
     setForm({
       incomeType: income.incomeType,
       value: income.value.toString(),
-      date: income.date.split('T')[0]
+      date: (income.startDate || income.date).slice(0, 10)
     });
     setSuccess('');
     setError('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelector('main form')?.scrollIntoView({block:'center'});
   };
 
   const handleCancelEdit = () => {
-    setEditingId(null);
+    setEditing(null);
+    setSchedule('once');
     setForm({ incomeType: '', value: '', date: '' });
   };
 
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('Deseja realmente EXCLUIR este lançamento?')) return;
+  const handleDelete = async (entry: IncomeEntry) => {
+    const {id,isRecurring} = entry
+    if (!window.confirm(isRecurring ? 'Excluir toda a série mensal, inclusive os meses anteriores?' : 'Deseja realmente EXCLUIR este lançamento?')) return;
     setIsLoading(true);
     try {
-      await apiService.deleteUserIncome(id);
-      setSuccess('Renda excluída com sucesso!');
-      await fetchAllData();
+      await queueChange({kind:'income', action:'delete', id, data:entry, original:entry},entry.incomeType)
+      if (editingId === id) handleCancelEdit();
+      setSuccess('Exclusão registrada no aparelho.');
     } catch (err) {
       setError((err as ApiError).message || 'Erro ao excluir.');
     } finally {
@@ -114,7 +127,7 @@ const Income: React.FC = () => {
     setError('');
     setSuccess('');
 
-    if (editingId && !window.confirm('Deseja salvar as alterações neste lançamento?')) return;
+    if (editingId && !window.confirm(schedule === 'monthly' ? 'Aplicar as alterações a toda a série, inclusive meses anteriores?' : 'Deseja salvar as alterações neste lançamento?')) return;
 
     setIsLoading(true);
     try {
@@ -127,17 +140,15 @@ const Income: React.FC = () => {
         date: new Date(form.date).toISOString()
       };
 
-      if (editingId) {
-        await apiService.updateUserIncome(editingId, data);
-        setSuccess('Renda atualizada com sucesso!');
-      } else {
-        await apiService.createUserIncome(data);
-        setSuccess('Renda lançada com sucesso!');
-      }
-
+      await queueChange({kind:'income',action:editing ? 'update' : 'create', id:editing?.id ?? 0,
+        original:editing ?? undefined, data:{...data,isRecurring:schedule === 'monthly'}},selectedType.name)
+      setSelectedYear(Number(form.date.slice(0,4)))
+      setSelectedMonth(Number(form.date.slice(5,7)))
+      setSuccess('Renda salva no aparelho.')
       setForm({ incomeType: '', value: '', date: '' });
-      setEditingId(null);
-      await fetchAllData();
+      setEditing(null);
+      setSchedule('once');
+
     } catch (err) {
       setError((err as ApiError).message || 'Erro ao processar.');
     } finally {
@@ -146,7 +157,7 @@ const Income: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-gray-900 mb-2">
           {editingId ? 'Editar Renda' : 'Lançar Renda'}
@@ -170,17 +181,19 @@ const Income: React.FC = () => {
 
       <div className="card p-4 flex flex-col sm:flex-row items-center justify-center gap-4">
         <label className="text-sm font-medium text-gray-700">Mês:</label>
-        <select className="input sm:w-auto" value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))} disabled={isLoading}>
+        <select className="input sm:w-auto" aria-label="Mês" value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))} disabled={isLoading}>
           {months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
         <label className="text-sm font-medium text-gray-700">Ano:</label>
-        <select className="input sm:w-auto" value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} disabled={isLoading}>
+        <select className="input sm:w-auto" aria-label="Ano" value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))} disabled={isLoading}>
           {years.map(y => <option key={y} value={y}>{y}</option>)}
         </select>
       </div>
 
       <div className={`card p-6 border-2 transition-all ${editingId ? 'border-primary-500 bg-primary-50/10' : 'border-transparent'}`}>
         <form onSubmit={handleSubmit} className="space-y-4">
+          {editingId ? schedule === 'monthly' && <p className="text-sm text-amber-800">Editando toda a série mensal. A data define o início da série.</p> :
+            <SchedulePicker value={schedule} onChange={setSchedule} />}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Tipo de Renda</label>
@@ -191,11 +204,11 @@ const Income: React.FC = () => {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Valor (R$)</label>
-              <input type="number" step="0.01" className="input" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required disabled={isLoading} />
+              <input type="number" min="0.01" inputMode="decimal" step="0.01" className="input" value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} required disabled={isLoading} />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Data</label>
-              <input type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required disabled={isLoading} />
+              <input type="date" aria-label="Data" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required disabled={isLoading} />
             </div>
           </div>
           <div className="flex justify-end gap-3">
@@ -209,6 +222,7 @@ const Income: React.FC = () => {
         </form>
       </div>
 
+      <QueuePanel kind="income" refresh={fetchAllData} />
       <div className="card overflow-x-auto">
         <table className="w-full">
           <thead className="bg-gray-50">
@@ -222,12 +236,12 @@ const Income: React.FC = () => {
           <tbody className="bg-white divide-y divide-gray-200">
             {incomes.map(income => (
               <tr key={income.id} className={`hover:bg-gray-50 ${editingId === income.id ? 'bg-primary-50' : ''}`}>
-                <td className="px-6 py-4 text-sm font-medium text-gray-900">{income.incomeType}</td>
-                <td className="px-6 py-4 text-sm text-green-600 font-medium">{formatCurrency(income.value)}</td>
-                <td className="px-6 py-4 text-sm text-gray-500">{formatDate(income.date)}</td>
-                <td className="px-6 py-4 text-sm font-medium flex gap-2">
-                  <button onClick={() => handleEditClick(income)} className="text-primary-600 hover:text-primary-900"><Edit className="h-4 w-4" /></button>
-                  <button onClick={() => handleDelete(income.id)} className="text-red-600 hover:text-red-900"><Trash2 className="h-4 w-4" /></button>
+                <td data-label="Tipo" className="px-6 py-4 text-sm font-medium text-gray-900">{income.incomeType}<ScheduleBadge entry={income} /></td>
+                <td data-label="Valor" className="px-6 py-4 text-sm text-green-600 font-medium">{formatCurrency(income.value)}</td>
+                <td data-label="Data" className="px-6 py-4 text-sm text-gray-500">{formatDate(income.date)}</td>
+                <td data-label="Ações" className="px-6 py-4 text-sm font-medium flex gap-2">
+                  <button aria-label="Editar" onClick={() => handleEditClick(income)} className="text-primary-600 hover:text-primary-900"><Edit className="h-4 w-4" /></button>
+                  <button aria-label="Excluir" onClick={() => handleDelete(income)} className="text-red-600 hover:text-red-900"><Trash2 className="h-4 w-4" /></button>
                 </td>
               </tr>
             ))}

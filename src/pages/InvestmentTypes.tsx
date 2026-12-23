@@ -31,11 +31,11 @@ const InvestmentTypes: React.FC = () => {
           <tbody>
             {types.map(t => (
               <tr key={t.id} className="border-b hover:bg-gray-50">
-                <td className="p-4 font-medium">{t.description}</td>
-                <td className="p-4">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(t.value)}</td>
-                <td className="p-4 text-right">
-                  <button className="text-blue-600 mr-2" onClick={() => { setForm(t); setIsModalOpen(true); }}><Pencil size={18}/></button>
-                  <button className="text-red-600" onClick={async () => { if(confirm('Excluir?')) { await apiService.deleteInvestmentType(t.id); load(); } }}><Trash2 size={18}/></button>
+                <td data-label="Descrição" className="p-4 font-medium">{t.description}</td>
+                <td data-label="Meta" className="p-4">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(t.value)}</td>
+                <td data-label="Ações" className="p-4 text-right">
+                  <button aria-label="Editar" className="text-blue-600 mr-2" onClick={() => { setForm(t); setIsModalOpen(true); }}><Pencil size={18}/></button>
+                  <button aria-label="Excluir" className="text-red-600" onClick={async () => { if(confirm('Excluir?')) { await apiService.deleteInvestmentType(t.id); load(); } }}><Trash2 size={18}/></button>
                 </td>
               </tr>
             ))}

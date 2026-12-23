@@ -1,3 +1,4 @@
+import { setReachable, snapshot, snapshotKey, tokenSession } from './localData'
 export interface LoginRequest {
   userName: string;
   password: string;
@@ -44,6 +45,8 @@ export interface IncomeType {
   description: string;
 }
 
+export interface UpdateIncomeTypeRequest extends IncomeTypeRequest { id: number }
+
 export interface IncomeTypeRequest {
   name: string;
   description: string;
@@ -64,6 +67,7 @@ export interface GetIncomeTypesResponse {
 }
 
 export interface UserIncomeRequest {
+  isRecurring?: boolean;
   value: number;
   idIncome: number;
   date: string; // ISO 8601 format
@@ -108,6 +112,8 @@ export interface GetExpenseCategoriesResponse {
 }
 
 export interface ExpenseRequest {
+  isRecurring?: boolean;
+  installmentCount?: number;
   description: string;
   value: number;
   date: string; // ISO 8601 format
@@ -120,6 +126,10 @@ export interface ExpenseResponse {
 }
 
 export interface Expense {
+  isRecurring?: boolean;
+  installmentCount?: number;
+  startDate?: string;
+  installmentNumber?: number;
   id: number;
   idUser: number;
   description: string;
@@ -139,6 +149,8 @@ export interface GetExpensesResponse {
 }
 
 export interface UserIncome {
+  isRecurring?: boolean;
+  startDate?: string;
   id: number;
   idIncome: number;
   date: string;
@@ -154,6 +166,7 @@ export interface GetUserIncomesResponse {
 }
 
 export interface Debited {
+  value: number;
   id: number;
   name: string;
 }
@@ -240,15 +253,32 @@ class ApiService {
   private baseUrl: string;
   private token: string | null = null;
 
-  constructor(baseUrl: string = 'https://localhost:7188/api/v1') {
+  constructor(baseUrl: string = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5057/api/v1' : '/api/v1')) {
     this.baseUrl = baseUrl;
     this.token = localStorage.getItem('authToken');
+  }
+
+  async probe() {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 4500)
+    try {
+      const r = await fetch(this.baseUrl + '/Health', { signal: controller.signal, cache: 'no-store' })
+      setReachable(r.ok && !r.headers.get('content-type')?.includes('text/html'))
+    } catch { setReachable(false) }
+    finally { clearTimeout(timeout) }
   }
 
   private async makeRequest<T>(
     endpoint: string,
     options: RequestInit = {}
   ): Promise<T> {
+    const key = snapshotKey(this.token, endpoint, options.method)
+    const cached = async () => {
+      const result = key && await snapshot<T>(key).catch(() => undefined)
+      if (result !== undefined) return result
+      throw { success: false, message: 'Sem cópia local para esta consulta. Reconecte ao servidor.' }
+    }
+    if (key && (!navigator.onLine || tokenSession(this.token)?.expired)) return cached()
     const url = `${this.baseUrl}${endpoint}`;
     
     const defaultHeaders: HeadersInit = {
@@ -267,8 +297,21 @@ class ApiService {
       },
     };
 
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), key ? 5000 : 15000)
+    config.signal ??= controller.signal
     try {
       const response = await fetch(url, config);
+      if (key && response.status >= 500) {
+        setReachable(false)
+        return cached()
+      }
+      if (!key) setReachable(true)
+      if (key && response.status === 404) {
+        const empty = { value: [] } as T
+        await snapshot(key, empty).catch(() => {})
+        return empty
+      }
       
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -287,7 +330,9 @@ class ApiService {
 
       const contentType = response.headers.get('content-type');
       if (contentType && contentType.includes('application/json')) {
-        return await response.json();
+        const data = await response.json()
+        if (key && Array.isArray(data?.value)) await snapshot(key, data).catch(() => {})
+        return data
       } else {
         return { statusCode: response.status } as unknown as T;
       }
@@ -297,11 +342,10 @@ class ApiService {
         throw error;
       }
       
-      throw {
-        success: false,
-        message: 'Erro de conexão com o servidor',
-      } as ApiError;
-    }
+      setReachable(false)
+      if (key) return cached()
+      throw { success: false, message: 'Servidor indisponível. Confira o PC e o Tailscale.' } as ApiError
+    } finally { clearTimeout(timer) }
   }
 
   async login(credentials: LoginRequest): Promise<LoginResponse> {
@@ -311,11 +355,9 @@ class ApiService {
         body: JSON.stringify(credentials),
       });
 
-      if (response.success && response.token) {
-        this.setToken(response.token);
-      }
-
-      return response;
+      const result = (response as { value?: typeof response }).value ?? response;
+      if (result.success && result.token) this.setToken(result.token);
+      return result;
     } catch (error) {
       console.error('Erro no login:', error);
       throw error;
@@ -329,11 +371,9 @@ class ApiService {
         body: JSON.stringify(userData),
       });
 
-      if (response.success && response.token) {
-        this.setToken(response.token);
-      }
-
-      return response;
+      const result = (response as { value?: typeof response }).value ?? response;
+      if (result.success && result.token) this.setToken(result.token);
+      return result;
     } catch (error) {
       console.error('Erro no cadastro:', error);
       throw error;
@@ -391,6 +431,22 @@ class ApiService {
     options: RequestInit = {}
   ): Promise<T> {
     return this.makeRequest<T>(endpoint, options);
+  }
+
+  updateIncomeType(data: UpdateIncomeTypeRequest) {
+    return this.makeRequest<void>('/Income', { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  deleteIncomeType(id: number) {
+    return this.makeRequest<void>('/Income/' + id, { method: 'DELETE' });
+  }
+
+  updateUserIncome(id: number, data: UserIncomeRequest) {
+    return this.makeRequest<void>('/User/userincome/' + id, { method: 'PUT', body: JSON.stringify(data) });
+  }
+
+  deleteUserIncome(id: number) {
+    return this.makeRequest<void>('/User/userincome/' + id, { method: 'DELETE' });
   }
 
   async createIncomeType(incomeTypeData: IncomeTypeRequest): Promise<IncomeTypeResponse> {
@@ -478,6 +534,17 @@ class ApiService {
       console.error(`Erro ao atualizar categoria ${categoryData.id}:`, error);
       throw error;
     }
+  }
+
+  async syncExpense(owner: string, key: string, data: ExpenseRequest) {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    try {
+      const receipt = await this.makeRequest<{requestId: string}>(`/OutGoing/sync/${owner}/${key}`, {
+        method: 'POST', body: JSON.stringify(data), signal: controller.signal
+      });
+      if (receipt?.requestId !== key) throw new Error('Recibo inválido');
+    } finally { clearTimeout(timeout); }
   }
 
   async createExpense(expenseData: ExpenseRequest): Promise<ExpenseResponse> {

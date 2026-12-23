@@ -1,8 +1,21 @@
+import QueuePanel from '../components/QueuePanel'
+import { queueChange } from '../services/expenseQueue'
+import { isReachable } from '../services/localData'
+import { Schedule, ScheduleBadge, SchedulePicker } from '../components/Schedule';
 import React, { useState, useEffect, useCallback } from 'react';
-import { Edit, Trash2, X, CheckCircle, AlertCircle } from 'lucide-react';
-import apiService, { ApiError, ExpenseCategory, Debited } from '../services/ApiService';
+import { Edit, Trash2 } from 'lucide-react';
+import apiService, { ApiError } from '../services/ApiService';
+
+import { catalog, enqueue, refreshCatalog, session, Catalog } from '../services/expenseQueue';
 
 interface ExpenseEntry {
+  idCategory: number;
+  idDebited: number;
+  idSubCategory?: number | null;
+  isRecurring?: boolean;
+  startDate?: string;
+  installmentCount?: number;
+  installmentNumber?: number;
   id: number;
   description: string;
   value: number;
@@ -12,13 +25,26 @@ interface ExpenseEntry {
 }
 
 const Expenses: React.FC = () => {
+  const [schedule, setSchedule] = useState<Schedule>('once');
   const [form, setForm] = useState({ description: '', value: '', date: '', category: '', debited: '' });
+  const [count, setCount] = useState('2');
+  const installments = schedule === 'installments' ? Number(count) : 1;
+  const cents = Math.round(Number(form.value) * 100);
+  const money = (amount: number) => (amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const [expenses, setExpenses] = useState<ExpenseEntry[]>([]);
-  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
-  const [debitedSources, setDebitedSources] = useState<Debited[]>([]); // Novo estado para dropdown
+  const owner = session()?.owner ?? '';
+  const [categories, setCategories] = useState<Catalog['categories']>([]);
+  const [debitedSources, setDebitedSources] = useState<Catalog['accounts']>([]);
+  const [prepared, setPrepared] = useState(false);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    void navigator.serviceWorker.ready.then(() => setPrepared(true))
+  }, [])
+  const [editing, setEditing] = useState<ExpenseEntry | null>(null);
+  const [online, setOnline] = useState(isReachable);
   const [error, setError] = useState<string>('');
   const [success, setSuccess] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
@@ -26,41 +52,79 @@ const Expenses: React.FC = () => {
   const months = [{ value: 1, label: 'Janeiro' }, { value: 2, label: 'Fevereiro' }, { value: 3, label: 'Março' }, { value: 4, label: 'Abril' }, { value: 5, label: 'Maio' }, { value: 6, label: 'Junho' }, { value: 7, label: 'Julho' }, { value: 8, label: 'Agosto' }, { value: 9, label: 'Setembro' }, { value: 10, label: 'Outubro' }, { value: 11, label: 'Novembro' }, { value: 12, label: 'Dezembro' }];
   const years = Array.from({ length: 5 }, (_, i) => new Date().getFullYear() - 2 + i);
 
-  const fetchData = useCallback(async () => {
-    setIsLoading(true); setError('');
-    try {
-      const [catResp, debResp] = await Promise.all([
-        apiService.getExpenseCategories(),
-        apiService.getDebited() // Busca dados do novo endpoint
-      ]);
-      setCategories(catResp.value);
-      setDebitedSources(debResp.value);
+  const [revision, setRevision] = useState(0)
+  const fetchData = useCallback(() => setRevision(r => r + 1), [])
+  useEffect(() => {
+    const refresh = () => { setOnline(isReachable()); fetchData() }
+    window.addEventListener('api-connectivity', refresh)
+    window.addEventListener('refresh-ledger', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('offline', refresh)
+    window.addEventListener('expenses-synced', refresh)
+    return () => {
+      window.removeEventListener('api-connectivity', refresh)
+      window.removeEventListener('refresh-ledger', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('offline', refresh)
+      window.removeEventListener('expenses-synced', refresh)
+    }
+  }, [fetchData])
 
-      const dateParam = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-01`;
-      const expResp = await apiService.getExpenses(dateParam);
-      
-      const mapped = expResp.value.map(e => ({
-        id: e.id,
-        description: e.description,
-        value: e.value,
-        date: e.date,
-        category: catResp.value.find(c => c.id === e.idCategory)?.name || 'Outros',
-        debited: debResp.value.find(d => d.id === e.idDebited)?.name || 'N/A' // Mapeia idDebited para nome
-      }));
-      setExpenses(mapped);
-    } catch (err) { setError((err as ApiError).message || 'Erro ao carregar dados.'); }
-    finally { setIsLoading(false); }
-  }, [selectedMonth, selectedYear]);
+  useEffect(() => {
+    let active = true
+    const apply = (data?: Catalog) => {
+      if (active && data) {
+        setCategories(data.categories)
+        setDebitedSources(data.accounts)
+      }
+    }
+    setExpenses([])
+    const load = async () => {
+      if (!owner) throw new Error('Entre novamente para preparar o modo offline.')
+      const saved = await catalog(owner)
+      apply(saved)
+      if (!navigator.onLine || session()?.expired) {
+        if (!saved) throw new Error('Conecte-se e entre uma vez para carregar as categorias e contas.')
+      }
+      const data = isReachable() && !session()?.expired ? await refreshCatalog(owner) : saved
+      if (!data || !active) return
+      apply(data)
+      const date = selectedYear + '-' + String(selectedMonth).padStart(2, '0') + '-01'
+      const results = await apiService.getExpenses(date)
+      if (active) setExpenses(results.value.map(e => ({
+        ...e,
+        category: data.categories.find(c => c.id === e.idCategory)?.name || 'Outros',
+        debited: data.accounts.find(d => d.id === e.idDebited)?.name || 'N/A'
+      })))
+    }
+    setError('')
+    load().catch(e => { if (active && e.status !== 404) setError(e.message || 'Não foi possível atualizar os gastos.') })
+    return () => { active = false }
+  }, [owner, selectedMonth, selectedYear, revision])
 
-  useEffect(() => { fetchData(); }, [fetchData]);
-
-  const handleDelete = async (id: number) => {
-    if (!window.confirm('Tem certeza que deseja EXCLUIR este gasto?')) return; // Confirmação obrigatória
+  const reset = () => {
+    setEditing(null)
+    setSchedule('once')
+    setCount('2')
+    setForm({ description: '', value: '', date: '', category: '', debited: '' })
+  }
+  const editEntry = (entry: ExpenseEntry) => {
+    setEditing(entry)
+    setSchedule(entry.isRecurring ? 'monthly' : 'once')
+    setForm({ description: entry.description, value: String(entry.value),
+      date: (entry.startDate || entry.date).slice(0,10),
+      category: String(entry.idCategory), debited: String(entry.idDebited) })
+    document.querySelector('main form')?.scrollIntoView({block:'center'})
+  }
+  const handleDelete = async (entry: ExpenseEntry) => {
+    const {id, isRecurring, installmentCount} = entry
+    if (!window.confirm(isRecurring ? 'Excluir toda a série mensal, inclusive os meses anteriores?' :
+      (installmentCount ?? 1) > 1 ? 'Excluir apenas esta parcela?' : 'Tem certeza que deseja EXCLUIR este gasto?')) return; // Confirmação obrigatória
     setError(''); setSuccess('');
     try {
-      await apiService.deleteExpense(id);
-      setSuccess('Gasto excluído com sucesso!');
-      await fetchData();
+      await queueChange({ kind:'expense', action:'delete', id, data:entry, original:entry }, entry.category)
+      if (editing?.id === id) reset()
+      setSuccess('Exclusão registrada no aparelho.')
     } catch (err) { setError((err as ApiError).message || 'Erro ao excluir.'); }
   };
 
@@ -68,57 +132,91 @@ const Expenses: React.FC = () => {
     e.preventDefault();
     setError(''); setSuccess('');
     try {
-      const categoryId = categories.find(c => c.name === form.category)?.id;
-      const debitedId = debitedSources.find(d => d.name === form.debited)?.id;
+      const category = categories.find(c => String(c.id) === form.category);
+      const account = debitedSources.find(d => String(d.id) === form.debited);
 
-      if (!categoryId || !debitedId) throw { message: 'Selecione categoria e conta de débito.' };
+      if (!category || !account) return setError('Selecione categoria e conta de débito.');
 
-      await apiService.createExpense({
+      if (cents < installments) return setError('Cada parcela precisa ter pelo menos um centavo.');
+      setIsLoading(true);
+      if (editing?.isRecurring && !confirm('Alterar toda a série mensal, inclusive meses anteriores?')) return
+      const data = {
+        isRecurring: schedule === 'monthly',
+        installmentCount: installments,
         description: form.description,
         value: parseFloat(form.value),
         date: new Date(form.date).toISOString(),
-        idCategory: categoryId,
-        idDebited: debitedId, // Envia idDebited no POST
+        idCategory: category.id,
+        idDebited: account.id, // Envia idDebited no POST
         idSubCategory: null
-      });
-      setSuccess('Gasto cadastrado com sucesso!');
+      }
+      if (editing) {
+        await queueChange({kind:'expense',action:'update',id:editing.id, original:editing, data},category.name)
+      } else await enqueue({owner,category:category.name,account:account.name,data})
+      setEditing(null)
+      setSuccess('Gasto salvo neste aparelho.');
+      setSchedule('once');
+      setCount('2');
+      setSelectedYear(Number(form.date.slice(0,4)));
+      setSelectedMonth(Number(form.date.slice(5,7)));
       setForm({ description: '', value: '', date: '', category: '', debited: '' });
-      await fetchData();
-    } catch (err) { setError((err as ApiError).message || 'Erro ao salvar.'); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Gasto não salvo. Confira a sessão e o espaço disponível.'); }
+    finally { setIsLoading(false); }
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Gastos</h1>
         <p className="text-gray-600">Gerencie suas despesas</p>
+        {online && categories.length > 0 && debitedSources.length > 0 &&
+          <p className="text-xs mt-2 text-gray-600">
+            {prepared ? 'Pronto para lançar gastos sem internet.' : 'Para lançar sem internet, mantenha esta página aberta.'}
+          </p>}
       </div>
 
       {error && <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 flex justify-between"><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
       {success && <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 flex justify-between"><span>{success}</span><button onClick={() => setSuccess('')}>×</button></div>}
 
       <div className="card p-4 flex gap-4 justify-center">
-        <select className="input w-auto" value={selectedMonth} onChange={e => setSelectedMonth(Number(e.target.value))}>{months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
-        <select className="input w-auto" value={selectedYear} onChange={e => setSelectedYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
+        <select className="input w-auto" aria-label="Mês" value={selectedMonth} onChange={e => setSelectedMonth(Number(e.target.value))}>{months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
+        <select className="input w-auto" aria-label="Ano" value={selectedYear} onChange={e => setSelectedYear(Number(e.target.value))}>{years.map(y => <option key={y} value={y}>{y}</option>)}</select>
       </div>
 
       <div className="card p-6">
         <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-          <input type="text" className="input" placeholder="Descrição" value={form.description} onChange={e => setForm({...form, description: e.target.value})} required />
-          <input type="number" step="0.01" className="input" placeholder="Valor" value={form.value} onChange={e => setForm({...form, value: e.target.value})} required />
-          <input type="date" className="input" value={form.date} onChange={e => setForm({...form, date: e.target.value})} required />
+          {editing ? <p className="col-span-full font-semibold">Editar gasto <ScheduleBadge entry={editing} /></p> :
+            <SchedulePicker value={schedule} onChange={setSchedule} expense />}
+          {schedule === 'installments' && <div className="col-span-full flex flex-wrap items-center gap-3 bg-gray-50 rounded-lg p-3 text-sm text-gray-700">
+            <label className="flex items-center gap-2 font-medium">Parcelas
+              <input className="input w-24" type="number" min="2" max="600" required value={count} onChange={e => setCount(e.target.value)} />
+            </label>
+            <span aria-live="polite">Informe o valor total e a data da primeira parcela.
+              {Number.isInteger(installments) && installments >= 2 && installments <= 600 && cents >= installments &&
+                <strong className="block">{cents % installments === 0
+                  ? installments + ' × ' + money(cents / installments)
+                  : (cents % installments) + ' × ' + money(Math.ceil(cents / installments)) + ' + ' +
+                    (installments - cents % installments) + ' × ' + money(Math.floor(cents / installments))}</strong>}
+            </span>
+          </div>}
+          <input type="text" className="input" pattern=".*\S.*" placeholder="Descrição" value={form.description} onChange={e => setForm({...form, description: e.target.value})} required />
+          <input type="number" min="0.01" inputMode="decimal" step="0.01" className="input" placeholder={schedule === 'installments' ? 'Valor total (R$)' : 'Valor (R$)'} value={form.value} onChange={e => setForm({...form, value: e.target.value})} required />
+          <input type="date" aria-label="Data" className="input" value={form.date} onChange={e => setForm({...form, date: e.target.value})} required />
           <select className="input" value={form.category} onChange={e => setForm({...form, category: e.target.value})} required>
             <option value="">Categoria</option>
-            {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
+            {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <select className="input" value={form.debited} onChange={e => setForm({...form, debited: e.target.value})} required>
             <option value="">Debitado de...</option>
-            {debitedSources.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+            {debitedSources.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
-          <button type="submit" className="btn btn-primary lg:col-span-5 py-2">Lançar Gasto</button>
+          <button disabled={isLoading || !categories.length || !debitedSources.length} type="submit" className="btn btn-primary lg:col-span-5 py-2">{editing ? 'Salvar alterações' : online ? 'Lançar Gasto' : 'Salvar offline'}</button>
+          {editing && <button type="button" onClick={reset} className="btn btn-secondary py-2">Cancelar</button>}
         </form>
       </div>
 
+      <QueuePanel kind="expense" />
+      {!online && <p className="text-sm text-gray-600">Histórico da última consulta deste mês. Pendências aparecem separadamente.</p>}
       <div className="card overflow-x-auto">
         <table className="w-full">
           <thead className="bg-gray-50 text-xs font-medium text-gray-500 uppercase">
@@ -127,14 +225,14 @@ const Expenses: React.FC = () => {
           <tbody className="bg-white divide-y divide-gray-200">
             {expenses.map(e => (
               <tr key={e.id} className="hover:bg-gray-50">
-                <td className="px-6 py-4 text-sm text-gray-900">{e.description}</td>
-                <td className="px-6 py-4 text-sm text-red-600 font-bold">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(e.value)}</td>
-                <td className="px-6 py-4 text-sm text-gray-500">{new Date(e.date).toLocaleDateString('pt-BR')}</td>
-                <td className="px-6 py-4 text-sm text-gray-500">{e.category}</td>
-                <td className="px-6 py-4 text-sm text-gray-500">{e.debited}</td>
-                <td className="px-6 py-4 text-sm font-medium flex gap-3">
-                  <button disabled title="Edição bloqueada" className="text-gray-300 cursor-not-allowed"><Edit className="h-4 w-4" /></button>
-                  <button onClick={() => handleDelete(e.id)} className="text-red-600"><Trash2 className="h-4 w-4" /></button>
+                <td data-label="Descrição" className="px-6 py-4 text-sm text-gray-900">{e.description}<ScheduleBadge entry={e} /></td>
+                <td data-label="Valor" className="px-6 py-4 text-sm text-red-600 font-bold">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(e.value)}</td>
+                <td data-label="Data" className="px-6 py-4 text-sm text-gray-500">{e.date.slice(0, 10).split('-').reverse().join('/')}</td>
+                <td data-label="Categoria" className="px-6 py-4 text-sm text-gray-500">{e.category}</td>
+                <td data-label="Debitado" className="px-6 py-4 text-sm text-gray-500">{e.debited}</td>
+                <td data-label="Ações" className="px-6 py-4 text-sm font-medium flex gap-3">
+                  <button aria-label="Editar" onClick={() => editEntry(e)} className="text-primary-600"><Edit className="h-4 w-4" /></button>
+                  <button aria-label="Excluir" onClick={() => handleDelete(e)} className="text-red-600"><Trash2 className="h-4 w-4" /></button>
                 </td>
               </tr>
             ))}

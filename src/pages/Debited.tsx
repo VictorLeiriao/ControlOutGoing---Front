@@ -100,7 +100,7 @@ const Debited: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Debitado</h1>
         <p className="text-gray-600">Gerencie de onde seus gastos serão debitados</p>
@@ -190,9 +190,9 @@ const Debited: React.FC = () => {
               <tbody className="bg-white divide-y divide-gray-200">
                 {items.map((item) => (
                   <tr key={item.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{item.name}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-bold text-primary-600">{formatCurrency(item.value)}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium flex gap-4">
+                    <td data-label="Nome" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{item.name}</td>
+                    <td data-label="Valor Disponível" className="px-6 py-4 whitespace-nowrap text-sm font-bold text-primary-600">{formatCurrency(item.value)}</td>
+                    <td data-label="Ações" className="px-6 py-4 whitespace-nowrap text-sm font-medium flex gap-4">
                       <button onClick={() => handleEditClick(item)} className="text-primary-600 hover:text-primary-900" title="Editar">
                         <Edit className="h-4 w-4" />
                       </button>

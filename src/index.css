@@ -33,3 +33,72 @@
     @apply rounded-lg border border-gray-200 bg-white text-gray-900 shadow-sm;
   }
 }
+.app-shell {
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+.mobile-nav, .menu-sheet {
+  padding-bottom: max(.35rem, env(safe-area-inset-bottom));
+}
+.mobile-nav > * {
+  @apply flex flex-col items-center justify-center gap-1 py-2 text-xs font-medium;
+}
+.mobile-nav [aria-current] {
+  @apply text-primary-700 bg-primary-50 rounded-xl;
+}
+.menu-sheet {
+  margin: auto auto 0;
+}
+
+@media (max-width: 1023px) {
+  .input, .btn { min-height: 44px; }
+  input.input, select.input, textarea.input { font-size: 16px; min-width: 0; }
+  main { overflow-wrap: anywhere; }
+  main table, main tbody, main tr { display: block; }
+  main thead { @apply sr-only; }
+  main tbody tr { @apply p-3 border-b-4 border-gray-100; }
+  main td[data-label] {
+    @apply flex flex-wrap items-center justify-end gap-2 px-1 py-1.5 text-right whitespace-normal;
+  }
+  main td[data-label]::before {
+    content: attr(data-label);
+    @apply mr-auto text-sm font-normal text-gray-500;
+  }
+  main td button { @apply inline-flex justify-center items-center min-w-[44px] min-h-[44px]; }
+}
+@media (max-width: 639px) {
+  #root .min-h-screen.bg-gradient-to-br {
+    padding-top: max(1rem, env(safe-area-inset-top));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .card.p-8 { @apply p-5; }
+  main h1 { @apply text-2xl; }
+  main .card.p-6, main .rounded-3xl { @apply p-4; }
+  main .summary .card { @apply p-3; }
+  .summary p { font-size: clamp(1rem, 4.6vw, 1.25rem); line-height: 1.3; }
+  .summary h3 { font-size: .68rem; }
+  .period > div { @apply flex-col items-start gap-1 min-w-0; }
+  .period > div:first-child { flex: 3; }
+  .period > div:last-child { flex: 2; }
+  .chart-tabs button { @apply flex-1 px-1 text-xs whitespace-normal; }
+  main form .flex { flex-wrap: wrap; }
+  main form .btn { flex-grow: 1; }
+  main .fixed { overflow-y: auto; align-items: safe center; }
+}
+
+.finance-chat[open] {
+  @apply flex flex-col fixed overflow-hidden max-w-none max-h-none;
+  inset: var(--visible-top, 0px) 0 auto;
+  margin: 0;
+  width: 100%;
+  height: var(--visible-height, 100dvh);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+@media (min-width: 640px) {
+  .finance-chat[open] {
+    inset: auto 1.5rem 1.5rem auto;
+    width: 25rem;
+    height: min(42rem, calc(var(--visible-height, 100vh) - 3rem));
+    @apply rounded-2xl shadow-2xl;
+  }
+}

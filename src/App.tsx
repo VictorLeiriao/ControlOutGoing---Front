@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
+import { Agenda, Assets } from './pages/Personal'
+import SyncCenter from './pages/SyncCenter';
+import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { session } from './services/expenseQueue';
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
 import IncomeTypes from './pages/IncomeTypes';
@@ -12,7 +15,15 @@ import InvestmentTypes from './pages/InvestmentTypes';
 import Investments from './pages/Investments';
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(session()));
+
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      if (event.key === 'authToken' || event.key === null) window.location.reload();
+    };
+    window.addEventListener('storage', changed);
+    return () => window.removeEventListener('storage', changed);
+  }, []);
 
   const handleLogin = () => {
     setIsAuthenticated(true);
@@ -26,6 +37,15 @@ function App() {
     <Router>
       <div className="min-h-screen bg-gray-50">
         <Routes>
+          <Route path="/sync" element={isAuthenticated ?
+            <Layout onLogout={handleLogout}><SyncCenter /></Layout> :
+            <Navigate to="/auth" replace />} />
+          <Route path="/agenda" element={isAuthenticated ?
+            <Layout onLogout={handleLogout}><Agenda /></Layout> :
+            <Navigate to="/auth" replace />} />
+          <Route path="/assets" element={isAuthenticated ?
+            <Layout onLogout={handleLogout}><Assets /></Layout> :
+            <Navigate to="/auth" replace />} />
           {/* Rota de Autenticação */}
           <Route 
             path="/auth" 
@@ -33,7 +53,7 @@ function App() {
               !isAuthenticated ? (
                 <AuthPage onLogin={handleLogin} />
               ) : (
-                <Navigate to="/dashboard" replace />
+                <Navigate to={navigator.onLine && !session()?.expired ? "/dashboard" : "/expenses"} replace />
               )
             } 
           />

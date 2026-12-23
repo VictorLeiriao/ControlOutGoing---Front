@@ -1,6 +1,9 @@
+import { confirmExit } from '../services/expenseQueue';
+import FinanceChat from './FinanceChat';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
+  RefreshCw, CalendarDays, PieChart,
   LayoutDashboard, 
   TrendingUp, 
   DollarSign, 
@@ -10,8 +13,10 @@ import {
   Tag,
   CreditCard,
   BarChart3,
+  Menu,
   LineChart
 } from 'lucide-react';
+import SyncBanner from './SyncBanner';
 import apiService from '../services/ApiService';
 
 interface LayoutProps {
@@ -21,6 +26,7 @@ interface LayoutProps {
 
 const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
   const location = useLocation();
+  const [revision, refresh] = React.useReducer(n => n + 1, 0);
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -31,9 +37,17 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
     { name: 'Debitado', href: '/debited', icon: CreditCard }, 
     { name: 'Tipos de Investimento', href: '/investment-types', icon: BarChart3 },
     { name: 'Investimentos', href: '/investments', icon: LineChart },
+    { name: 'Cronograma', href: '/agenda', icon: CalendarDays },
+    { name: 'Distribuição de ativos financeiros', href: '/assets', icon: PieChart },
+    { name: 'Sincronização', href: '/sync', icon: RefreshCw },
   ];
 
+  const more = React.useRef<HTMLDialogElement>(null);
+  const primary = [navigation[0], navigation[3], navigation[2], navigation[7]];
+  const secondary = navigation.filter(item => !primary.includes(item));
+
   const handleLogout = async () => {
+    if (!await confirmExit()) return;
     try {
       await apiService.logout();
       onLogout();
@@ -44,9 +58,9 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="app-shell flex h-screen flex-col lg:flex-row bg-gray-50">
       {/* Sidebar */}
-      <div className="w-64 bg-gray-800 text-white flex flex-col">
+      <div className="hidden lg:flex w-64 shrink-0 overflow-y-auto bg-gray-800 text-white flex-col">
         {/* Logo */}
         <div className="p-6 border-b border-gray-700">
           <div className="flex items-center space-x-3">
@@ -91,11 +105,36 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-auto">
-        <main className="p-8">
+      <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        <header className="shrink-0 max-h-[40dvh] overflow-y-auto">
+          <SyncBanner login={() => { apiService.removeToken(); onLogout(); }} />
+        </header>
+        <main key={location.pathname + revision} className="flex-1 min-h-0 overflow-auto p-4 sm:p-6 lg:p-8 !pb-24">
           {children}
         </main>
       </div>
+      <nav aria-label="Navegação principal" className="mobile-nav lg:hidden grid grid-cols-5 shrink-0 bg-white border-t text-gray-500">
+        {primary.map(({ href, icon: Icon }, index) => (
+          <Link key={href} to={href} aria-current={location.pathname === href ? 'page' : undefined}>
+            <Icon size={21} />{['Início', 'Gastos', 'Rendas', 'Investir'][index]}
+          </Link>
+        ))}
+        <button onClick={() => more.current?.showModal()} aria-haspopup="dialog"
+          className={secondary.some(item => item.href === location.pathname) ? 'text-primary-700' : ''}>
+          <Menu size={21} />Mais
+        </button>
+      </nav>
+      <FinanceChat onChange={refresh} />
+      <dialog ref={more} aria-label="Mais opções" className="menu-sheet w-full max-w-md rounded-t-2xl p-4 backdrop:bg-gray-900/40"
+        onClick={event => { if (event.target === more.current) more.current.close(); }}>
+        {secondary.map(({ href, name, icon: Icon }) => (
+          <Link key={href} to={href} onClick={() => more.current?.close()} className="flex gap-3 items-center p-3">
+            <Icon size={20} />{name}
+          </Link>
+        ))}
+        <button onClick={handleLogout} className="flex gap-3 items-center p-3 text-red-700 w-full"><LogOut size={20} />Sair</button>
+        <button className="btn btn-secondary w-full py-3" onClick={() => more.current?.close()}>Fechar</button>
+      </dialog>
     </div>
   );
 };

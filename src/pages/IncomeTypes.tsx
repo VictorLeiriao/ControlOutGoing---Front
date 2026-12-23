@@ -113,7 +113,7 @@ const IncomeTypes: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-gray-900 mb-2">
           {editingId ? 'Editar Tipo de Renda' : 'Cadastrar Tipos de Renda'}
@@ -206,9 +206,9 @@ const IncomeTypes: React.FC = () => {
               <tbody className="bg-white divide-y divide-gray-200">
                 {incomeTypes.map((type) => (
                   <tr key={type.id} className={editingId === type.id ? 'bg-primary-50' : ''}>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{type.name}</td>
-                    <td className="px-6 py-4 text-sm text-gray-500">{type.description}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
+                    <td data-label="Nome" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{type.name}</td>
+                    <td data-label="Descrição" className="px-6 py-4 text-sm text-gray-500">{type.description}</td>
+                    <td data-label="Ações" className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                       <div className="flex space-x-3">
                         <button onClick={() => handleEditClick(type)} className="text-primary-600 hover:text-primary-900">
                           <Edit className="h-4 w-4" />

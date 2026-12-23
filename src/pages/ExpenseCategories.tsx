@@ -125,7 +125,7 @@ const ExpenseCategories: React.FC = () => {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 sm:space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-gray-900 mb-2">Categorias de Gastos</h1>
         <p className="text-gray-600">Gerencie as categorias para seus gastos</p>
@@ -203,7 +203,7 @@ const ExpenseCategories: React.FC = () => {
               ) : (
                 expenseCategories.map((category) => (
                   <tr key={category.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                    <td data-label="Nome" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                     {editingCategory?.id === category.id ? (
                         <input
                           type="text"
@@ -215,7 +215,7 @@ const ExpenseCategories: React.FC = () => {
                         category.name
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                    <td data-label="Ações" className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                       <div className="flex space-x-2">
                       {editingCategory?.id === category.id ? (
                           <>

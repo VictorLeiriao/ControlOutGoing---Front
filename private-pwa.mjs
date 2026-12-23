@@ -1,0 +1,38 @@
+import http from 'node:http'
+import { readFileSync, readdirSync } from 'node:fs'
+import { extname } from 'node:path'
+
+// Serve only compiled PWA assets. Bind to loopback behind Tailscale Serve.
+const root = new URL('./dist/', import.meta.url)
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' }
+const files = new Map()
+for (const path of ['index.html', 'manifest.webmanifest', 'sw.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'vite.svg',
+  ...readdirSync(new URL('assets/', root)).filter(x => /^index-[\w-]+\.(js|css)$/.test(x)).map(x=>'assets/'+x)]) {
+  files.set('/'+path, readFileSync(new URL(path, root)))
+}
+http.createServer((req, res) => {
+  const path = req.url.split('?')[0]
+  if (path.startsWith('/api/v1/')) {
+    const headers = {}
+    for (const name of ['content-type','authorization','accept']) {
+      if (req.headers[name]) headers[name] = req.headers[name]
+    }
+    const upstream = http.request({hostname:'127.0.0.1', port:5078, method:req.method, path:req.url, headers}, response => {
+      res.writeHead(response.statusCode, response.headers)
+      response.pipe(res)
+    })
+    upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end() })
+    upstream.setTimeout(20000, () => upstream.destroy())
+    req.pipe(upstream)
+    return
+  }
+  const key = files.has(path) ? path : '/index.html'
+  if (!['HEAD','GET'].includes(req.method) || (key !== path && path.includes('.'))) {
+    res.writeHead(404).end()
+    return
+  }
+  res.writeHead(200, {'Content-Type':types[extname(key)], 'Cache-Control':'no-cache',
+    'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY',
+    'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
+  res.end(files.get(key))
+}).listen(5179,'127.0.0.1',()=>console.log('Private PWA ready'))
