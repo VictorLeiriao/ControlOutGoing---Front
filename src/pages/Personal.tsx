@@ -1,3 +1,4 @@
+import { AlertButton } from '../components/Reminders'
 import { useState } from 'react'
 import { Asset, Task, money, useRows } from '../services/personal'
 
@@ -43,7 +44,7 @@ export function Agenda(){
   const [form,set]=useState(blank)
   const list=rows.filter(t=>t.day===day).sort((a,b)=>a.time.localeCompare(b.time))
   return <section className="max-w-2xl mx-auto space-y-4">
-    <h1 className="text-2xl font-bold">Cronograma</h1>
+    <h1 className="text-2xl font-bold">Cronograma</h1><AlertButton/>
     <div className="grid grid-cols-7 gap-1">{days.map((d,i)=>
       <button key={d} aria-pressed={day===i} className={'btn py-3 '+(day===i?'btn-primary':'bg-white')}
         onClick={()=>{select(i);set({...blank,day:i})}}>{d}</button>)}</div>

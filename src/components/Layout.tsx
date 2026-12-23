@@ -3,7 +3,7 @@ import FinanceChat from './FinanceChat';
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { 
-  Sun, RefreshCw, CalendarDays, PieChart,
+  Utensils, Sun, RefreshCw, CalendarDays, PieChart,
   LayoutDashboard, 
   TrendingUp, 
   DollarSign, 
@@ -38,6 +38,7 @@ const Layout: React.FC<LayoutProps> = ({ children, onLogout }) => {
     { name: 'Debitado', href: '/debited', icon: CreditCard }, 
     { name: 'Tipos de Investimento', href: '/investment-types', icon: BarChart3 },
     { name: 'Investimentos', href: '/investments', icon: LineChart },
+    { name: 'Nutrição e água', href: '/nutricao', icon: Utensils },
     { name: 'Cronograma', href: '/agenda', icon: CalendarDays },
     { name: 'Distribuição de ativos financeiros', href: '/patrimonio', icon: PieChart },
     { name: 'Sincronização', href: '/sync', icon: RefreshCw },

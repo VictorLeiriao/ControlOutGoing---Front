@@ -1,3 +1,5 @@
+import Nutrition from './pages/Nutrition'
+import Reminders from './components/Reminders'
 import Today from './pages/Today'
 import { Agenda, Assets } from './pages/Personal'
 import SyncCenter from './pages/SyncCenter';
@@ -37,7 +39,11 @@ function App() {
   return (
     <Router>
       <div className="min-h-screen bg-gray-50">
+         {isAuthenticated && <Reminders/>}
         <Routes>
+          <Route path="/nutricao" element={isAuthenticated ?
+            <Layout onLogout={handleLogout}><Nutrition /></Layout> :
+            <Navigate to="/auth" replace />} />
           <Route path="/sync" element={isAuthenticated ?
             <Layout onLogout={handleLogout}><SyncCenter /></Layout> :
             <Navigate to="/auth" replace />} />

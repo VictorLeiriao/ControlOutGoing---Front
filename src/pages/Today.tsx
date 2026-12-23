@@ -90,7 +90,8 @@ function Day({ now }: {now: Date}) {
         </>}
       </section>
       <div className="space-y-5 min-w-0">
-        <Finances month={month}/>
+        <Link to="/nutricao" className="block rounded-2xl bg-teal-800 text-white p-5 font-semibold">Nutrição e água →</Link>
+          <Finances month={month}/>
         <Wealth month={month}/>
       </div>
     </div>
