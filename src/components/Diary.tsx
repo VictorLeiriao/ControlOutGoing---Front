@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom'
 import {useState} from 'react'
 import {useRows} from '../services/personal'
 import {prefix} from '../services/diarySync'
@@ -76,6 +77,7 @@ export function History({date,rows,plan}:{date:string,rows:Entry[],plan?:Plan}){
  <p className="text-sm">{count>=+plan.strengthDays?'Meta semanal atingida!':'Marque Treino de força em Peso e treinos para contabilizar o dia.'}</p>
  </section>}
  <details className={card}><summary className="font-semibold">Peso e treinos · {date}</summary>
+ <Link to={'/treinos?dia='+date} className="block text-primary-700 font-semibold">Registrar exercícios, séries e cargas →</Link>
  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();save(log[1]?[+kg,log[1]]:[+kg]);weight('')}}>
  <input className={input} aria-label="Peso do dia" placeholder={log[0]?log[0]+' kg':'Peso (kg)'} required type="number" min="25" max="500" step="0.1" value={kg} onChange={e=>weight(e.target.value)}/>
  <button className={btn}>Salvar peso</button></form>
@@ -85,7 +87,7 @@ export function History({date,rows,plan}:{date:string,rows:Entry[],plan?:Plan}){
  <label className="block py-2"><input type="checkbox" checked={strength} onChange={e=>check(e.target.checked)}/> Treino de força</label>
  {strength&&<input className={input} placeholder="Ex. 3 séries de 8 com 20 kg" aria-label="Carga e repetições" maxLength={120} value={detail} onChange={e=>note(e.target.value)}/>}
  <button className={btn}>Adicionar treino</button></form>
- {work.map((r,i)=><p key={i}>{r.name} · {r.minutes} min {r.strength&&"· Força "+(r.detail||"")} <button className="text-red-700" onClick={()=>train(work.filter((_,j)=>j!==i))}>Remover</button></p>)}</details>
+ {work.map((r,i)=><p key={i}>{r.name} · {r.minutes} min {r.strength&&"· Força "+(r.detail||"")} <button className="text-red-700" onClick={()=>{if(confirm('Remover o treino e as séries deste registro?'))train(work.filter((_,j)=>j!==i))}}>Remover</button></p>)}</details>
  <details className={card}><summary className="font-semibold">Histórico e evolução</summary>
  <select aria-label="Período" className={input} value={range} onChange={e=>set(+e.target.value)}>
  <option value="1">Dia selecionado</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select>

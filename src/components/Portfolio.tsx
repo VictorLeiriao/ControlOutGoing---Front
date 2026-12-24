@@ -62,6 +62,10 @@ export default function Portfolio({rows,open}:{rows:Asset[],open:(month:string)=
  <div className="mt-2">{dates.map(m=><button key={m} onClick={()=>open(m)} className="flex w-full gap-2 items-center py-2 text-sm">
  {label(m)}<span className="flex-1 rounded bg-slate-100"><span className="block bg-teal-600 h-2 rounded" style={{width:100*sum(m)/peak+'%'}}/></span>{money(sum(m))}</button>)}</div>
  </details>})}
+ <div className="flex gap-2 flex-wrap">
+ {months.length>1&&<button className="btn btn-secondary p-3" onClick={()=>{choose('months');from(months[months.length-2]);to(last(months))}}>Últimos dois saldos</button>}
+ {years.length>1&&<button className="btn btn-secondary p-3" onClick={()=>{choose('years');from(years[years.length-2]);to(last(years))}}>Últimos dois anos</button>}
+ </div>
  <p className="text-xs text-slate-600">Toque em um mês para ver os ativos. A variação inclui aportes e retiradas. Meses sem registros ficam fora da comparação.</p>
  <h3 className="border-t pt-4 font-semibold">Comparar períodos</h3>
  <div className="flex gap-2">{['months','years'].map((m,i)=><button key={m} className={'btn p-3 '+(mode===m?'btn-primary':'btn-secondary')} onClick={()=>{choose(m);from('');to('')}}>{i?'Entre anos':'Entre meses'}</button>)}</div>

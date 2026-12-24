@@ -1,3 +1,4 @@
+import Training from './pages/Training'
 import Nutrition from './pages/Nutrition'
 import Reminders from './components/Reminders'
 import Today from './pages/Today'
@@ -41,6 +42,9 @@ function App() {
       <div className="min-h-screen bg-gray-50">
          {isAuthenticated && <Reminders/>}
         <Routes>
+          <Route path="/treinos" element={isAuthenticated ?
+            <Layout onLogout={handleLogout}><Training /></Layout> :
+            <Navigate to="/auth" replace />} />
           <Route path="/nutricao" element={isAuthenticated ?
             <Layout onLogout={handleLogout}><Nutrition /></Layout> :
             <Navigate to="/auth" replace />} />

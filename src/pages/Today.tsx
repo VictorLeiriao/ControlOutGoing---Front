@@ -100,7 +100,10 @@ function Day({ now }: {now: Date}) {
           <p>{intake(0)} kcal · {intake(1)} g de proteína</p>
           <div className="flex flex-wrap items-center justify-between gap-2"><span>{drinks} ml bebidos</span>
           <button className="btn bg-white text-teal-900 p-3" onClick={()=>addFood([...food,water(300)])}>+ 300 ml</button></div>
-          <Link to="/nutricao" className="text-sm underline">Registrar refeição, peso ou treino</Link>
+          <div className="flex gap-3 flex-wrap">
+            <Link to="/treinos" className="btn bg-white text-teal-900 p-3">Meus treinos</Link>
+            <Link to="/nutricao" className="py-3 text-sm underline">Refeição e peso</Link>
+          </div>
         </section>
           <Finances month={month}/>
         <Wealth month={month}/>
