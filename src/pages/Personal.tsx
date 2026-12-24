@@ -1,3 +1,4 @@
+import Portfolio,{useAssets} from '../components/Portfolio'
 import DiarySync from '../components/DiarySync'
 import { AlertButton } from '../components/Reminders'
 import { useState } from 'react'
@@ -82,24 +83,27 @@ export function Agenda(){
 }
 
 export function Assets(){
-  const [rows,save]=useRows<Asset>('assets')
+  const [rows,save]=useAssets()
   const now=new Date()
-  const [month,select]=useState(now.getFullYear()+'-'+pad(now.getMonth()+1))
+  const [selected,select]=useState('')
+  const month=selected||rows.map(r=>r.month).sort().pop()||now.getFullYear()+'-'+pad(now.getMonth()+1)
   const blank={bank:'',title:'',amount:'',id:''}
   const [form,set]=useState(blank)
   const list=rows.filter(r=>r.month===month).sort((a,b)=>b.cents-a.cents)
   const sum=(items:Asset[])=>items.reduce((s,r)=>s+r.cents,0)
   const total=sum(list)
-  const initial=sum(rows.filter(r=>r.month===month.slice(0,4)+'-01'))
+
   return <section className="max-w-2xl mx-auto space-y-4">
     <h1 className="font-bold text-2xl">Distribuição de ativos financeiros</h1>
     <input aria-label="Mês" className={field} type="month" value={month} onChange={e=>{if(e.target.value){select(e.target.value);set(blank)}}}/>
     <div className="rounded-xl bg-primary-700 text-white p-5 space-y-2">
-      <p>Saldo do mês</p><strong className="text-3xl">{money(total)}</strong>
-      <p>Janeiro · {initial?money(initial):'Sem saldo positivo'}</p>
-      {!!initial && !!list.length && <p>Variação desde janeiro · {((total/initial-1)*100).toFixed(2).replace('.',',')}%</p>}
+      <p>Saldo de {month.split('-').reverse().join('/')}</p><strong className="text-3xl">{list.length?money(total):'Sem registros'}</strong>
+      <div className="flex gap-4"><button onClick={()=>document.getElementById('asset-form')?.scrollIntoView()}>Adicionar saldo ↓</button>
+      {!!list.length&&<button onClick={()=>document.getElementById('asset-list')?.scrollIntoView()}>Ver ativos ↓</button>}</div>
     </div>
-    <form className={panel} onSubmit={e=>{
+    <Portfolio rows={rows} open={m=>{select(m);set(blank);document.getElementById('asset-list')?.scrollIntoView()}}/>
+    <div id="asset-list" className="font-semibold">Ativos · {month.split('-').reverse().join('/')}</div>
+    <form id="asset-form" className={panel} onSubmit={e=>{
       e.preventDefault()
       if(!form.bank.trim() || !form.title.trim()) return
       const row={bank:form.bank.trim(),title:form.title.trim(),month,id:form.id||crypto.randomUUID(),cents:Math.round(Number(form.amount)*100)}
@@ -123,6 +127,6 @@ export function Assets(){
           <button onClick={()=>{if(confirm('Excluir este saldo do mês?') && save(rows.filter(a=>a!==r))) set(blank)}}>Excluir</button>
         </div>
       </article>
-    })}{note}
+    })}{note}<DiarySync/>
   </section>
 }

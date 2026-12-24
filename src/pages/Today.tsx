@@ -1,8 +1,10 @@
+import {useAssets} from '../components/Portfolio'
+import {water,Entry} from '../components/Diary'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Check, ChevronRight, Landmark, Plus, Sunrise, Sun, Moon } from 'lucide-react'
 import api from '../services/ApiService'
-import { Asset, Task, money, useRows } from '../services/personal'
+import { Task, money, useRows } from '../services/personal'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dateKey = (now: Date) => [now.getFullYear(), pad(now.getMonth()+1), pad(now.getDate())].join('-')
@@ -25,6 +27,9 @@ export default function Today() {
 }
 
 function Day({ now }: {now: Date}) {
+  const [food,addFood]=useRows<Entry>('nutrition.'+dateKey(now))
+  const drinks=food.filter(r=>r.name==='Água bebida').reduce((sum,r)=>sum+r.grams,0)
+  const intake=(i:number)=>Math.round(food.reduce((s,r)=>s+(r.v[i]??0)*r.grams/100,0))
   const [agenda] = useRows<Task>('agenda')
   const [done, save] = useRows<string>('done.' + dateKey(now))
   const tasks = agenda.filter(task => task.day === now.getDay()).sort(byTime)
@@ -90,7 +95,13 @@ function Day({ now }: {now: Date}) {
         </>}
       </section>
       <div className="space-y-5 min-w-0">
-        <Link to="/nutricao" className="block rounded-2xl bg-teal-800 text-white p-5 font-semibold">Nutrição e água →</Link>
+        <section className="rounded-2xl bg-teal-800 text-white p-5 space-y-3">
+          <Link to="/nutricao" className="block font-semibold">Nutrição e água →</Link>
+          <p>{intake(0)} kcal · {intake(1)} g de proteína</p>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span>{drinks} ml bebidos</span>
+          <button className="btn bg-white text-teal-900 p-3" onClick={()=>addFood([...food,water(300)])}>+ 300 ml</button></div>
+          <Link to="/nutricao" className="text-sm underline">Registrar refeição, peso ou treino</Link>
+        </section>
           <Finances month={month}/>
         <Wealth month={month}/>
       </div>
@@ -148,7 +159,7 @@ function Finances({month}: {month:string}) {
 }
 
 function Wealth({month}: {month:string}) {
-  const [rows] = useRows<Asset>('assets')
+  const [rows] = useAssets()
   const latest = rows.reduce((last,row)=>row.month<=month && row.month>last ? row.month : last,'')
   const total = (key:string) => rows.filter(r=>r.month===key).reduce((sum,r)=>sum+r.cents,0)
   const start = total(latest.slice(0,4)+'-01')
