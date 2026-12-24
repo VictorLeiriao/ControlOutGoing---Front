@@ -76,7 +76,7 @@ export function History({date,rows,plan}:{date:string,rows:Entry[],plan?:Plan}){
  <progress className="w-full accent-teal-600" value={count} max={+plan.strengthDays}/>
  <p className="text-sm">{count>=+plan.strengthDays?'Meta semanal atingida!':'Marque Treino de força em Peso e treinos para contabilizar o dia.'}</p>
  </section>}
- <details className={card}><summary className="font-semibold">Peso e treinos · {date}</summary>
+ <details id="peso" className={card}><summary className="font-semibold">Peso e treinos · {date}</summary>
  <Link to={'/treinos?dia='+date} className="block text-primary-700 font-semibold">Registrar exercícios, séries e cargas →</Link>
  <form className="flex gap-2" onSubmit={e=>{e.preventDefault();save(log[1]?[+kg,log[1]]:[+kg]);weight('')}}>
  <input className={input} aria-label="Peso do dia" placeholder={log[0]?log[0]+' kg':'Peso (kg)'} required type="number" min="25" max="500" step="0.1" value={kg} onChange={e=>weight(e.target.value)}/>

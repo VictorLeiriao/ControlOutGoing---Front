@@ -1,3 +1,4 @@
+import {Goals,Notes,Weekly} from './pages/Pocket'
 import Training from './pages/Training'
 import Nutrition from './pages/Nutrition'
 import Reminders from './components/Reminders'
@@ -42,6 +43,9 @@ function App() {
       <div className="min-h-screen bg-gray-50">
          {isAuthenticated && <Reminders/>}
         <Routes>
+          <Route path="/metas" element={isAuthenticated?<Layout onLogout={handleLogout}><Goals/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/notas" element={isAuthenticated?<Layout onLogout={handleLogout}><Notes/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/semana" element={isAuthenticated?<Layout onLogout={handleLogout}><Weekly/></Layout>:<Navigate to="/auth" replace/>}/>
           <Route path="/treinos" element={isAuthenticated ?
             <Layout onLogout={handleLogout}><Training /></Layout> :
             <Navigate to="/auth" replace />} />

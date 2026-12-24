@@ -45,7 +45,7 @@ export default function DiarySync(){
  }
  return <div className="rounded-xl border p-4 bg-white space-y-2 text-sm">
  <b>Diário e notificações</b>
- <p>Sincronizar envia agenda, patrimônio e dados de saúde ao seu servidor e ativa o envio de alterações. Repita para receber mudanças de outro aparelho. Ao receber dados novos, a tela recarrega. Nesse caso, toque novamente para ativar push. Push precisa do servidor ligado e pode mostrar atividades na tela bloqueada.</p>
+ <p>Sincronizar envia agenda, metas, anotações, patrimônio e dados de saúde ao seu servidor e ativa o envio de alterações. Repita para receber mudanças de outro aparelho. Ao receber dados novos, a tela recarrega. Nesse caso, toque novamente para ativar push. Push precisa do servidor ligado e pode mostrar atividades na tela bloqueada.</p>
  <div className="flex gap-2 flex-wrap">
  <button disabled={busy} className="btn btn-secondary p-3" onClick={()=>run(false)}>Sincronizar diário</button>
  <button disabled={busy} className="btn btn-primary p-3" onClick={()=>run(true)}>{on?'Desativar push':'Ativar push'}</button>

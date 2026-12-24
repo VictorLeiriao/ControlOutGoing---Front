@@ -40,6 +40,13 @@ async function usda(term:string):Promise<Food[]>{
 }
 
 export default function Nutrition(){
+ useEffect(()=>{
+  const key=new URLSearchParams(location.search).get('abrir')
+  if(!key||!['peso','agua','alimento'].includes(key))return
+  const el=document.getElementById(key)
+  if(el instanceof HTMLDetailsElement)el.open=true
+  el?.scrollIntoView({block:'start'})
+ },[])
  const [date,setDate]=useState(today)
  const [selected,select]=useState('')
  useEffect(()=>{
@@ -109,14 +116,14 @@ function Diary({date}:{date:string}){
  <p className="text-xs">Não há garantia de perda localizada na barriga. Confirme as metas com um nutricionista, especialmente se tiver alguma condição de saúde.</p>
  </section>}
  <section className="rounded-2xl bg-teal-800 text-white p-5 space-y-3">
- <h2>Água bebida · <b>{fmt(rows.filter(r=>r.name==='Água bebida').reduce((s,r)=>s+r.grams,0))} ml</b></h2>
+ <h2 id="agua">Água bebida · <b>{fmt(rows.filter(r=>r.name==='Água bebida').reduce((s,r)=>s+r.grams,0))} ml</b></h2>
  <div className="flex gap-2">{[200,300,500].map(n=><button key={n} className="rounded-lg bg-white text-teal-900 p-2 text-sm font-semibold" onClick={()=>save([...rows,water(n)])}>+ {n} ml</button>)}</div>
  <p className="text-sm">Água total inclui alimentos e bebidas. Não é uma meta extra de água pura.</p>
  </section>
  <History date={date} rows={rows} plan={profiles[0]?.goal===recomp?profiles[0]:undefined}/>
  <Scanner pick={choose} query={s=>{choose(undefined);search(s);results([])}}/>
  <section className={section}>
- <h2 className="font-semibold">Adicionar alimento</h2>
+ <h2 id="alimento" className="font-semibold">Adicionar alimento</h2>
  <select className={input} aria-label="Refeição" value={meal} onChange={e=>category(e.target.value)}>
  {['Café da manhã','Almoço','Jantar','Lanche'].map(s=><option key={s}>{s}</option>)}</select>
  {favorites.map(f=><button key={f.name} className="text-left text-teal-800 p-1" onClick={()=>choose(f)}>★ {f.name}</button>)}

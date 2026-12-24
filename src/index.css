@@ -102,3 +102,13 @@
     @apply rounded-2xl shadow-2xl;
   }
 }
+
+.gym-mode fieldset input, .gym-mode fieldset select, .gym-mode button {
+  min-height: 52px;
+  font-size: 1rem;
+}
+.gym-mode fieldset input[type=number] {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.menu-sheet { max-height: 85dvh; overflow-y: auto; }

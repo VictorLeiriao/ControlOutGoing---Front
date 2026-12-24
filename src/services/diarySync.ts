@@ -3,7 +3,7 @@ import {session} from './expenseQueue'
 
 type Doc={name:string,body:string,revision:number}
 export const prefix=()=> 'personal.v1.'+session()?.owner+'.'
-const valid=/^(agenda|assets|hydration|favorites|nutrition\.profile|(nutrition|weight|workout|done)\.\d{4}-\d\d-\d\d)$/
+const valid=/^(agenda|assets|goals|notes|hydration|favorites|nutrition\.profile|(nutrition|weight|workout|done)\.\d{4}-\d\d-\d\d)$/
 export const keys=()=>Object.keys(localStorage).filter(k=>k.startsWith(prefix())&&valid.test(k.slice(prefix().length)))
 const check=(root:string)=>{if(root!==prefix()||!session())throw Error()}
 let pending=Promise.resolve()

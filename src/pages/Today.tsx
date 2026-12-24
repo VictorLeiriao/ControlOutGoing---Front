@@ -1,3 +1,4 @@
+import {summary,day} from '../services/pocket'
 import {useAssets} from '../components/Portfolio'
 import {water,Entry} from '../components/Diary'
 import { useEffect, useState } from 'react'
@@ -58,6 +59,16 @@ function Day({ now }: {now: Date}) {
         <Link to="/agenda" className="inline-flex gap-2 items-center rounded-xl px-3 py-3 bg-white/15"><CalendarDays size={17}/>Cronograma</Link>
       </div>
     </header>
+    <div className="grid grid-cols-3 gap-2 text-sm font-medium">
+     <Link className="bg-teal-50 text-teal-900 p-3 rounded-xl" to="/metas">Metas</Link>
+     <Link className="bg-teal-50 text-teal-900 p-3 rounded-xl" to="/semana">{now.getDay()===0?'Fechamento semanal':'Minha semana'}</Link>
+     <Link className="bg-teal-50 text-teal-900 p-3 rounded-xl" to="/notas">Anotações</Link>
+    </div>
+    {now.getDay()===0&&<section className={section}>
+     <h2 className="font-semibold">Seu domingo · balanço da semana</h2>
+     {summary(day(now)).slice(0,4).map(([title,body])=><p key={title} className="mt-2 text-sm"><b>{title}</b> · {body}</p>)}
+     <Link to="/semana" className={link}>Ver finanças, medidas e metas →</Link>
+    </section>}
     <div className="grid gap-5 md:grid-cols-2 items-start">
       <section className={section}>
         <div className="flex items-center justify-between gap-2">

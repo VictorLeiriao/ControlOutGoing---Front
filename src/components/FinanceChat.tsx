@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Bot, MessageCircle, Send, X } from 'lucide-react'
 import api from '../services/ApiService'
 
+import {answer,Action,applyAction} from '../services/assistant'
 import {mealDraft,water,Entry} from './Diary'
 import {prefix,upload} from '../services/diarySync'
 type Choice = { label: string, id: string }
@@ -28,6 +29,8 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
       review([]);setDraft('');setLines(old=>[...old,{text:'Registrado no diário de hoje.'}]);onChange()
     }catch{alert('Erro ao registrar a refeição.')}
   }
+  const [action,prepare]=useState<Action>()
+  const [exercise,remember]=useState('')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -50,13 +53,14 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
 
   useEffect(() => {
     if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
-  }, [lines, busy])
+  }, [lines, busy,preview,action])
 
   async function send(text: string, button?: string) {
     if (busy || !text.trim()) return
+    prepare(undefined)
     if(!button&&/^(comi|bebi|tomei|refeição|\/comida)\b/i.test(text)){
       const items=mealDraft(text)
-      review(items);pick(items.map(()=>-1))
+      review(items);pick(items.map(item=>item.name==='agua'?0:-1))
       if(!items.length)setLines(old=>[...old,{text:'Exemplo: comi 150 g de arroz e tomei 300 ml de água.'}])
       return
     }
@@ -64,6 +68,15 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
     setBusy(true)
     if (lines.length) setLines(old => [...old, { text, mine: true }])
     try {
+      if(!button&&text!=='/menu'){
+        const local=await answer(text,exercise)
+        if(local){
+          if(local.exercise)remember(local.exercise)
+          prepare(local.action);setDraft('');setReply(undefined)
+          setLines(old=>[...old,{text:local.text}].slice(-80))
+          return
+        }
+      }
       const result = await api.authenticatedRequest<Reply>('/chat', {
         method: 'POST',
         body: JSON.stringify({ turn: reply?.turn, text: button ? undefined : text, button })
@@ -92,12 +105,12 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
       className="fixed z-30 right-4 bottom-[calc(5rem+env(safe-area-inset-bottom))] lg:bottom-6 lg:right-6 p-4 rounded-full shadow-lg bg-primary-600 hover:bg-primary-700 text-white"
       onClick={() => {
         panel.current?.showModal()
-        if (!lines.length) void send('/menu')
+        if (!lines.length) setLines([{text:'Posso consultar seus dados, registrar um treino ou anotar uma ideia. Para gastos e rendas, toque em Menu.'}])
         else if (feed.current) feed.current.scrollTop = feed.current.scrollHeight
       }}><MessageCircle /></button>
-    <dialog ref={panel} aria-label="Chat financeiro" className="finance-chat backdrop:bg-gray-900/30">
+    <dialog ref={panel} aria-label="Chat financeiro e pessoal" className="finance-chat backdrop:bg-gray-900/30">
       <header className="flex items-center gap-2 px-4 py-2 bg-gray-800 text-white">
-        <Bot className="text-primary-400"/><strong className="flex-1">FinanceApp</strong>
+        <Bot className="text-primary-400"/><strong className="flex-1">Assistente</strong>
         <button disabled={busy} className="px-3 h-11 text-sm" onClick={() => send('/menu')}>Menu</button>
         <button aria-label="Fechar chat" className="p-2" onClick={() => panel.current?.close()}><X/></button>
       </header>
@@ -108,6 +121,19 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
               (mine ? 'ml-auto bg-primary-600 text-white rounded-br-sm' : 'bg-white text-gray-800 rounded-bl-sm')}>{text}</div>)}
           {busy && <p role="status">Processando…</p>}
         </div>
+        {!busy&&!action&&!preview.length&&<div className="flex flex-wrap gap-2 mb-2">
+          {['Minha agenda','Qual treino hoje?','Minhas metas','Resumo semanal','Quanto falta de proteína?','Quanto posso gastar?','Como está meu patrimônio?'].map(q=>
+          <button key={q} className="text-primary-800 bg-white rounded-lg border p-2" onClick={()=>send(q)}>{q}</button>)}
+        </div>}
+        {action&&<div className="flex gap-2">
+          <button className="btn btn-primary p-3" onClick={()=>{
+            try{
+              applyAction(action);prepare(undefined)
+              setLines(old=>[...old,{text:'Salvo no diário.'}]);onChange()
+            }catch{alert('Falha ao salvar. Confira sua sessão e o espaço disponível.')}
+          }}>Confirmar e salvar</button>
+          <button className="p-2" onClick={()=>prepare(undefined)}>Cancelar</button>
+        </div>}
         {preview.length>0&&<div className="rounded-xl bg-white p-3 space-y-3">
           <strong>Revise os itens identificados para hoje</strong>
           <select className="w-full border p-2" value={meal} onChange={e=>category(e.target.value)}>{['Café da manhã','Almoço','Jantar','Lanche'].map(m=><option key={m}>{m}</option>)}</select>
@@ -128,7 +154,7 @@ export default function FinanceChat({ onChange }: { onChange: () => void }) {
       <form className="flex gap-2 p-3 border-t" onSubmit={e => { e.preventDefault(); void send(draft.trim()) }}>
         <textarea rows={2} maxLength={4096} aria-label="Mensagem" placeholder="Comi 150 g de arroz ou /menu"
           className="min-w-0 flex-1 resize-none rounded-xl bg-gray-100 px-3 py-2 text-base"
-          value={draft} readOnly={busy} onChange={e => {review([]);setDraft(e.target.value)}}
+          value={draft} readOnly={busy} onChange={e => {review([]);prepare(undefined);setDraft(e.target.value)}}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer:fine)').matches) {
               e.preventDefault()
