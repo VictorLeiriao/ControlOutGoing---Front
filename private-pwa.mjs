@@ -17,12 +17,12 @@ http.createServer((req, res) => {
     for (const name of ['content-type','authorization','accept']) {
       if (req.headers[name]) headers[name] = req.headers[name]
     }
-    const upstream = http.request({hostname:'127.0.0.1', port:5078, method:req.method, path:req.url, headers}, response => {
+    const upstream = http.request({hostname:'127.0.0.1', port:Number(process.env.FINANCE_API_PORT || 5078), method:req.method, path:req.url, headers}, response => {
       res.writeHead(response.statusCode, response.headers)
       response.pipe(res)
     })
     upstream.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end() })
-    upstream.setTimeout(20000, () => upstream.destroy())
+    upstream.setTimeout(55000, () => upstream.destroy())
     req.pipe(upstream)
     return
   }
@@ -33,6 +33,6 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, {'Content-Type':types[extname(key)], 'Cache-Control':'no-cache',
     'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY',
-    'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"})
+    'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.nal.usda.gov https://world.openfoodfacts.org; frame-ancestors 'none'; base-uri 'none'"})
   res.end(files.get(key))
-}).listen(5179,'127.0.0.1',()=>console.log('Private PWA ready'))
+}).listen(Number(process.env.FINANCE_WEB_PORT || 5179),'127.0.0.1',()=>console.log('Private PWA ready'))
