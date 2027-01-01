@@ -42,12 +42,15 @@ self.addEventListener('message', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close()
-  event.waitUntil(self.clients.openWindow('/meu-dia'))
+  const url = ['/meu-dia', '/agenda', '/planejamento', '/trader', '/familia'].includes(event.notification.data?.url) ? event.notification.data.url : '/meu-dia'
+  event.waitUntil(self.clients.openWindow(url))
 })
 
 self.addEventListener('push', event => {
   const data = event.data?.json()
   event.waitUntil(self.registration.showNotification('Meu dia', {
-    body: data?.body || 'Consulte sua agenda', icon: '/icon-192.png'
+    body: data?.body || 'Consulte sua agenda', icon: '/icon-192.png',
+    tag: typeof data?.tag === 'string' ? data.tag : undefined,
+    data: {url: data?.url || '/meu-dia'}
   }))
 })

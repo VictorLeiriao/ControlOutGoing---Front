@@ -1,14 +1,20 @@
+import {methods,invoice,planFor,Plan,dueOn} from '../services/planning'
+import {pretty,read} from '../services/pocket'
+import {Link} from 'react-router-dom'
 import QueuePanel from '../components/QueuePanel'
+import ExpenseQuality from '../components/ExpenseQuality'
 import { queueChange } from '../services/expenseQueue'
 import { isReachable } from '../services/localData'
 import { Schedule, ScheduleBadge, SchedulePicker } from '../components/Schedule';
 import React, { useState, useEffect, useCallback } from 'react';
-import { Edit, Trash2 } from 'lucide-react';
+import { Copy, Edit, Trash2 } from 'lucide-react';
 import apiService, { ApiError } from '../services/ApiService';
 
 import { catalog, enqueue, refreshCatalog, session, Catalog } from '../services/expenseQueue';
 
 interface ExpenseEntry {
+  paymentMethod?:string|null
+  dueDate?:string|null
   idCategory: number;
   idDebited: number;
   idSubCategory?: number | null;
@@ -27,6 +33,10 @@ interface ExpenseEntry {
 const Expenses: React.FC = () => {
   const [schedule, setSchedule] = useState<Schedule>('once');
   const [form, setForm] = useState({ description: '', value: '', date: '', category: '', debited: '' });
+  const [method,choose]=useState('')
+  const [deadline,setDeadline]=useState('')
+  const card=method==='card'&&form.date&&planFor(read<Plan>('financePlan'),form.date.slice(0,7)).cards.find(c=>c.id===+form.debited)
+  const dueDate=deadline||(card?invoice(form.date,card).due:form.date)
   const [count, setCount] = useState('2');
   const installments = schedule === 'installments' ? Number(count) : 1;
   const cents = Math.round(Number(form.value) * 100);
@@ -103,12 +113,25 @@ const Expenses: React.FC = () => {
   }, [owner, selectedMonth, selectedYear, revision])
 
   const reset = () => {
+    choose(''); setDeadline('')
     setEditing(null)
     setSchedule('once')
     setCount('2')
     setForm({ description: '', value: '', date: '', category: '', debited: '' })
   }
+  const duplicate = (entry:ExpenseEntry) => {
+    choose(entry.paymentMethod||'');setDeadline('')
+    setEditing(null)
+    setSchedule('once')
+    setCount('2')
+    setForm({description:entry.description,value:String(entry.value),date:new Date().toLocaleDateString('sv-SE'),
+      category:String(entry.idCategory),debited:String(entry.idDebited)})
+    setError('')
+    setSuccess('Cópia preparada como gasto único para hoje. Revise antes de lançar.')
+    document.querySelector('main form')?.scrollIntoView({block:'center'})
+  }
   const editEntry = (entry: ExpenseEntry) => {
+    choose(entry.paymentMethod||'');setDeadline(entry.dueDate?.slice(0,10)||'')
     setEditing(entry)
     setSchedule(entry.isRecurring ? 'monthly' : 'once')
     setForm({ description: entry.description, value: String(entry.value),
@@ -137,10 +160,12 @@ const Expenses: React.FC = () => {
 
       if (!category || !account) return setError('Selecione categoria e conta de débito.');
 
+      if (!method || !dueDate || dueDate<form.date) return setError('Informe a forma de pagamento e o vencimento a partir da data do gasto.')
       if (cents < installments) return setError('Cada parcela precisa ter pelo menos um centavo.');
       setIsLoading(true);
       if (editing?.isRecurring && !confirm('Alterar toda a série mensal, inclusive meses anteriores?')) return
       const data = {
+        paymentMethod:method, dueDate,
         isRecurring: schedule === 'monthly',
         installmentCount: installments,
         description: form.description,
@@ -154,6 +179,7 @@ const Expenses: React.FC = () => {
         await queueChange({kind:'expense',action:'update',id:editing.id, original:editing, data},category.name)
       } else await enqueue({owner,category:category.name,account:account.name,data})
       setEditing(null)
+      choose('');setDeadline('')
       setSuccess('Gasto salvo neste aparelho.');
       setSchedule('once');
       setCount('2');
@@ -175,8 +201,8 @@ const Expenses: React.FC = () => {
           </p>}
       </div>
 
-      {error && <div className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 flex justify-between"><span>{error}</span><button onClick={() => setError('')}>×</button></div>}
-      {success && <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 flex justify-between"><span>{success}</span><button onClick={() => setSuccess('')}>×</button></div>}
+      {error && <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 flex justify-between"><span>{error}</span><button aria-label="Fechar erro" onClick={() => setError('')}>×</button></div>}
+      {success && <div role="status" className="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 flex justify-between"><span>{success}</span><button aria-label="Fechar confirmação" onClick={() => setSuccess('')}>×</button></div>}
 
       <div className="card p-4 flex gap-4 justify-center">
         <select className="input w-auto" aria-label="Mês" value={selectedMonth} onChange={e => setSelectedMonth(Number(e.target.value))}>{months.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}</select>
@@ -199,23 +225,34 @@ const Expenses: React.FC = () => {
                     (installments - cents % installments) + ' × ' + money(Math.floor(cents / installments))}</strong>}
             </span>
           </div>}
-          <input type="text" className="input" pattern=".*\S.*" placeholder="Descrição" value={form.description} onChange={e => setForm({...form, description: e.target.value})} required />
-          <input type="number" min="0.01" inputMode="decimal" step="0.01" className="input" placeholder={schedule === 'installments' ? 'Valor total (R$)' : 'Valor (R$)'} value={form.value} onChange={e => setForm({...form, value: e.target.value})} required />
+          <input type="text" className="input" aria-label="Descrição do gasto" pattern=".*\S.*" placeholder="Descrição" value={form.description} onChange={e => setForm({...form, description: e.target.value})} required />
+          <input type="number" min="0.01" inputMode="decimal" step="0.01" className="input" aria-label={schedule === 'installments' ? 'Valor total do gasto em reais' : 'Valor do gasto em reais'} placeholder={schedule === 'installments' ? 'Valor total (R$)' : 'Valor (R$)'} value={form.value} onChange={e => setForm({...form, value: e.target.value})} required />
           <input type="date" aria-label="Data" className="input" value={form.date} onChange={e => setForm({...form, date: e.target.value})} required />
-          <select className="input" value={form.category} onChange={e => setForm({...form, category: e.target.value})} required>
+          <select className="input" aria-label="Categoria do gasto" value={form.category} onChange={e => setForm({...form, category: e.target.value})} required>
             <option value="">Categoria</option>
             {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select className="input" value={form.debited} onChange={e => setForm({...form, debited: e.target.value})} required>
+          <select className="input" aria-label="Conta debitada" value={form.debited} onChange={e => setForm({...form, debited: e.target.value})} required>
             <option value="">Debitado de...</option>
             {debitedSources.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
+          <label className="md:col-span-1 lg:col-span-2 text-sm">Forma de pagamento
+           <select className="input" required value={method} onChange={e=>{choose(e.target.value);setDeadline('')}}>
+            <option value="">Selecione a forma</option>
+            {Object.entries(methods).filter(([k])=>k!=='legacy').map(([k,v])=><option value={k} key={k}>{v}</option>)}
+           </select>
+          </label>
+          <label className="lg:col-span-2 text-sm">Data limite de pagamento{schedule!=='once'?' da primeira ocorrência':''}
+           <input className="input" type="date" required min={form.date} value={dueDate} onChange={e=>setDeadline(e.target.value)}/>
+          </label>
+          <Link className="py-3 text-teal-800 text-sm" to={'/planejamento?mes='+dueDate.slice(0,7)}>Ver baixas por vencimento →</Link>
           <button disabled={isLoading || !categories.length || !debitedSources.length} type="submit" className="btn btn-primary lg:col-span-5 py-2">{editing ? 'Salvar alterações' : online ? 'Lançar Gasto' : 'Salvar offline'}</button>
           {editing && <button type="button" onClick={reset} className="btn btn-secondary py-2">Cancelar</button>}
         </form>
       </div>
 
       <QueuePanel kind="expense" />
+      <ExpenseQuality entries={expenses} />
       {!online && <p className="text-sm text-gray-600">Histórico da última consulta deste mês. Pendências aparecem separadamente.</p>}
       <div className="card overflow-x-auto">
         <table className="w-full">
@@ -224,15 +261,16 @@ const Expenses: React.FC = () => {
           </thead>
           <tbody className="bg-white divide-y divide-gray-200">
             {expenses.map(e => (
-              <tr key={e.id} className="hover:bg-gray-50">
-                <td data-label="Descrição" className="px-6 py-4 text-sm text-gray-900">{e.description}<ScheduleBadge entry={e} /></td>
+              <tr key={e.id} id={`expense-${e.id}`} tabIndex={-1} className="hover:bg-gray-50 focus:outline focus:outline-2 focus:outline-teal-600">
+                <td data-label="Descrição" className="px-6 py-4 text-sm text-gray-900">{e.description}<ScheduleBadge entry={e} /><small className="block">{methods[e.paymentMethod||'legacy']}{e.dueDate?' · vence '+pretty(dueOn(e)):''}</small></td>
                 <td data-label="Valor" className="px-6 py-4 text-sm text-red-600 font-bold">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(e.value)}</td>
                 <td data-label="Data" className="px-6 py-4 text-sm text-gray-500">{e.date.slice(0, 10).split('-').reverse().join('/')}</td>
                 <td data-label="Categoria" className="px-6 py-4 text-sm text-gray-500">{e.category}</td>
                 <td data-label="Debitado" className="px-6 py-4 text-sm text-gray-500">{e.debited}</td>
                 <td data-label="Ações" className="px-6 py-4 text-sm font-medium flex gap-3">
-                  <button aria-label="Editar" onClick={() => editEntry(e)} className="text-primary-600"><Edit className="h-4 w-4" /></button>
-                  <button aria-label="Excluir" onClick={() => handleDelete(e)} className="text-red-600"><Trash2 className="h-4 w-4" /></button>
+                  <button aria-label={`Duplicar gasto ${e.description}`} title="Duplicar gasto" onClick={() => duplicate(e)} className="text-teal-700"><Copy className="h-4 w-4" /></button>
+                  <button aria-label={`Editar gasto ${e.description}`} onClick={() => editEntry(e)} className="text-primary-600"><Edit className="h-4 w-4" /></button>
+                  <button aria-label={`Excluir gasto ${e.description}`} onClick={() => handleDelete(e)} className="text-red-600"><Trash2 className="h-4 w-4" /></button>
                 </td>
               </tr>
             ))}

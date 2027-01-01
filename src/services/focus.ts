@@ -1,0 +1,3 @@
+export type Focus={id:string,title:string,area:'Trabalho'|'Estudo'|'Pessoal',due:string,minutes:number,priority:'Alta'|'Normal',doneAt?:string}
+export const due=(rows:Focus[],date:string)=>rows.filter(r=>!r.doneAt&&r.due<=date).sort((a,b)=>a.due.localeCompare(b.due)||Number(b.priority==='Alta')-Number(a.priority==='Alta'))
+export const weekly=(rows:Focus[],date:string)=>{const start=new Date(date+'T12:00:00');start.setDate(start.getDate()-6);const from=start.toLocaleDateString('sv-SE');return {completed:rows.filter(r=>r.doneAt&&r.doneAt>=from&&r.doneAt<=date).length,pending:rows.filter(r=>!r.doneAt&&r.due<=date).length,minutes:rows.filter(r=>r.doneAt&&r.doneAt>=from&&r.doneAt<=date).reduce((n,r)=>n+r.minutes,0)}}

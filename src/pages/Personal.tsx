@@ -1,8 +1,10 @@
+import {ChevronDown, Landmark, Plus} from 'lucide-react'
 import Portfolio,{useAssets} from '../components/Portfolio'
 import DiarySync from '../components/DiarySync'
 import { AlertButton } from '../components/Reminders'
 import { useState } from 'react'
 import { Asset, Task, money, useRows } from '../services/personal'
+import {Appointment,scheduled} from '../services/schedule'
 
 const panel = 'rounded-xl bg-white shadow-sm p-4 space-y-3'
 const field = 'border rounded-lg p-3 w-full min-w-0 bg-white'
@@ -41,15 +43,19 @@ async function calendar(tasks:Task[]) {
 
 export function Agenda(){
   const [rows,save]=useRows<Task>('agenda')
-  const [day,select]=useState(new Date().getDay())
+  const [appointments,saveAppointments]=useRows<Appointment>('appointments')
+  const [dateKey,selectDate]=useState(()=>{const query=new URLSearchParams(location.search).get('dia');return /^\d{4}-\d\d-\d\d$/.test(query||'')?query!:new Date().toLocaleDateString('sv-SE')})
+  const day=new Date(dateKey+'T12:00:00').getDay()
   const blank={id:'',day,time:'09:00',title:'',minutes:10}
   const [form,set]=useState(blank)
-  const list=rows.filter(t=>t.day===day).sort((a,b)=>a.time.localeCompare(b.time))
+  const list=scheduled(rows,appointments,dateKey).sort((a,b)=>a.time.localeCompare(b.time))
+  const cancelled=appointments.filter(a=>a.date===dateKey&&a.cancelled)
   return <section className="max-w-2xl mx-auto space-y-4">
     <h1 className="text-2xl font-bold">Cronograma</h1><DiarySync/><AlertButton/>
+    <label className="block">Data do cronograma<input className={field} type="date" aria-label="Data do cronograma" value={dateKey} onChange={e=>e.target.value&&selectDate(e.target.value)}/></label>
     <div className="grid grid-cols-7 gap-1">{days.map((d,i)=>
       <button key={d} aria-pressed={day===i} className={'btn py-3 '+(day===i?'btn-primary':'bg-white')}
-        onClick={()=>{select(i);set({...blank,day:i})}}>{d}</button>)}</div>
+        onClick={()=>{const date=new Date(dateKey+'T12:00:00');date.setDate(date.getDate()+i-day);selectDate(date.toLocaleDateString('sv-SE'));set({...blank,day:i})}}>{d}</button>)}</div>
     <form className={panel} onSubmit={e=>{
       e.preventDefault()
       if(!form.title.trim()) return
@@ -71,10 +77,10 @@ export function Agenda(){
       <div className="text-sm">Alerta {t.minutes?t.minutes+' min antes':'na hora'}</div>
       <div className="flex gap-5 text-primary-700">
         <button onClick={()=>calendar([t])}>Calendário</button>
-        <button onClick={()=>set(t)}>Editar</button>
-        <button onClick={()=>{if(confirm('Excluir da rotina semanal?') && save(rows.filter(r=>r!==t))) set(blank)}}>Excluir</button>
+        {'date' in t ? <button onClick={()=>saveAppointments(appointments.map(r=>r.id===t.id?{...r,cancelled:true}:r))}>Marcar cancelado</button> : <><button onClick={()=>set(t)}>Editar</button><button onClick={()=>{if(confirm('Excluir da rotina semanal?') && save(rows.filter(r=>r!==t))) set(blank)}}>Excluir</button></>}
       </div>
     </article>)}
+    {cancelled.length>0&&<details className={panel}><summary>Cancelados · {cancelled.length}</summary>{cancelled.map(a=><div key={a.id} className="flex justify-between gap-3 border-t py-2">{a.time} · {a.title}<button onClick={()=>saveAppointments(appointments.map(r=>r.id===a.id?{...r,cancelled:false}:r))}>Restaurar</button></div>)}</details>}
     <div className={panel}>
       <button className={action} disabled={!rows.length} onClick={()=>calendar(rows)}>Exportar semana (.ics)</button>
       <p className="text-sm">Importe o arquivo no Calendário e confira os alertas. Os eventos duram uma hora e se repetem semanalmente. Alterações e exclusões aqui não atualizam eventos importados.</p>
@@ -87,46 +93,112 @@ export function Assets(){
   const now=new Date()
   const [selected,select]=useState('')
   const month=selected||rows.map(r=>r.month).sort().pop()||now.getFullYear()+'-'+pad(now.getMonth()+1)
-  const blank={bank:'',title:'',amount:'',id:''}
+  const [registered,saveBanks]=useRows<string>('banks')
+  const [creating,create]=useState(false)
+  const [name,rename]=useState('')
+  const [expanded,expand]=useState('')
+  const blank={id:'',title:'',amount:'',bank:''}
   const [form,set]=useState(blank)
-  const list=rows.filter(r=>r.month===month).sort((a,b)=>b.cents-a.cents)
-  const sum=(items:Asset[])=>items.reduce((s,r)=>s+r.cents,0)
+  const names=new Map<string,string>()
+  for(const bank of [...registered,...rows.map(r=>r.bank)]){
+    if(!names.has(bankKey(bank)))names.set(bankKey(bank),clean(bank))
+  }
+  const normalized=rows.map(r=>({...r,bank:names.get(bankKey(r.bank))!}))
+  const list=normalized.filter(r=>r.month===month)
   const total=sum(list)
+  const banks=Array.from(names,([key,bank])=>{
+    const assets=list.filter(r=>r.bank===bank).sort((a,b)=>b.cents-a.cents)
+    return {key,bank,assets,balance:sum(assets)}
+  }).sort((a,b)=>b.balance-a.balance||a.bank.localeCompare(b.bank,'pt-BR'))
+  const duplicate=names.has(bankKey(name))
+
+  function changeMonth(value:string){
+    if(!value)return
+    select(value)
+    expand('')
+    set(blank)
+  }
+  function register(){
+    const bank=clean(name)
+    if(!bank||duplicate||!saveBanks([...registered,bank]))return
+    create(false)
+    rename('')
+    expand(bankKey(bank))
+    set({...blank,bank})
+  }
+  function submit(){
+    const cents=Math.round(Number(form.amount)*100)
+    if(!form.title.trim()||!Number.isSafeInteger(cents)||cents<0)return
+    const row={bank:form.bank,title:form.title.trim(),month,id:form.id||crypto.randomUUID(),cents}
+    if(save([...rows.filter(r=>r.id!==row.id),row]))set(blank)
+  }
 
   return <section className="max-w-2xl mx-auto space-y-4">
-    <h1 className="font-bold text-2xl">Distribuição de ativos financeiros</h1>
-    <input aria-label="Mês" className={field} type="month" value={month} onChange={e=>{if(e.target.value){select(e.target.value);set(blank)}}}/>
-    <div className="rounded-xl bg-primary-700 text-white p-5 space-y-2">
-      <p>Saldo de {month.split('-').reverse().join('/')}</p><strong className="text-3xl">{list.length?money(total):'Sem registros'}</strong>
-      <div className="flex gap-4"><button onClick={()=>document.getElementById('asset-form')?.scrollIntoView()}>Adicionar saldo ↓</button>
-      {!!list.length&&<button onClick={()=>document.getElementById('asset-list')?.scrollIntoView()}>Ver ativos ↓</button>}</div>
+    <h1 className="font-bold text-2xl">Distribuição de ativos</h1>
+    <div id="asset-list" className="rounded-2xl bg-gradient-to-br from-slate-950 to-teal-800 text-white p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span>Patrimônio total</span>
+        <input aria-label="Mês" className="rounded-xl p-2 bg-white text-slate-900 max-w-full" type="month" value={month} onChange={e=>changeMonth(e.target.value)}/>
+      </div>
+      <strong className="block text-3xl tabular-nums">{list.length?money(total):'Sem registros'}</strong>
+      <p className="text-sm text-teal-100">{list.length===1?'1 ativo':list.length+' ativos'} neste mês</p>
     </div>
-    <Portfolio rows={rows} open={m=>{select(m);set(blank);document.getElementById('asset-list')?.scrollIntoView()}}/>
-    <div id="asset-list" className="font-semibold">Ativos · {month.split('-').reverse().join('/')}</div>
-    <form id="asset-form" className={panel} onSubmit={e=>{
-      e.preventDefault()
-      if(!form.bank.trim() || !form.title.trim()) return
-      const row={bank:form.bank.trim(),title:form.title.trim(),month,id:form.id||crypto.randomUUID(),cents:Math.round(Number(form.amount)*100)}
-      if(save([...rows.filter(r=>r.id!==row.id),row])) set(blank)
-    }}>
-      <p>Informe o saldo de cada ativo no mês. Os aportes em Investimentos são registrados separadamente.</p>
-      <input className={field} required placeholder="Banco ou corretora" aria-label="Banco" value={form.bank} onChange={e=>set({...form,bank:e.target.value})}/>
-      <input className={field} required placeholder="Ativo ou cofrinho" aria-label="Ativo" value={form.title} onChange={e=>set({...form,title:e.target.value})}/>
-      <input className={field} required placeholder="Saldo em R$" aria-label="Saldo" type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={e=>set({...form,amount:e.target.value})}/>
-      <button className={action}>{form.id?'Salvar saldo':'Adicionar ativo'}</button>
-      {form.id && <button type="button" className="p-3" onClick={()=>set(blank)}>Cancelar</button>}
-    </form>
-    {list.map(r=>{
-      const percent=total?100*r.cents/total:0
-      return <article key={r.id} className={panel}>
-        <strong className="break-words">{r.bank} · {r.title}</strong>
-        <div className="flex justify-between">{money(r.cents)}<span>{percent.toFixed(1).replace('.',',')}%</span></div>
-        <div className="rounded-full bg-gray-100"><div className="h-2 rounded-full bg-primary-600" style={{width:percent+'%'}}/></div>
-        <div className="flex gap-6 text-primary-700">
-          <button onClick={()=>set({...r,amount:String(r.cents/100)})}>Editar</button>
-          <button onClick={()=>{if(confirm('Excluir este saldo do mês?') && save(rows.filter(a=>a!==r))) set(blank)}}>Excluir</button>
-        </div>
+    <div className="flex justify-between items-center">
+      <h2 className="font-semibold text-lg">Meus bancos</h2>
+      <button className="btn p-3 bg-teal-700 text-white gap-1 rounded-xl" onClick={()=>{create(true);rename('')}}><Plus size={17}/>Novo banco</button>
+    </div>
+    {creating && <form className={panel} onSubmit={e=>{e.preventDefault();register()}}>
+      <label className="block">Banco<input autoFocus required className={field} placeholder="Ex.: Mercado Pago" value={name} onChange={e=>rename(e.target.value)}/></label>
+      {duplicate&&<p role="alert" className="text-amber-800">Banco já cadastrado. Abra o cartão abaixo para incluir um ativo.</p>}
+      <button disabled={!clean(name)||duplicate} className={action}>Salvar banco</button>
+      <button type="button" className="p-3" onClick={()=>create(false)}>Cancelar</button>
+    </form>}
+    {!banks.length&&!creating&&<p className={panel}>Cadastre um banco ou corretora para adicionar seus ativos e cofrinhos.</p>}
+    {banks.map(({key,bank,assets,balance})=>{
+      const percent=total?100*balance/total:0
+      const open=expanded===key
+      const editing=form.bank===bank
+      const titles=[...new Set(normalized.filter(r=>r.bank===bank).map(r=>r.title))]
+      return <article key={key} className="rounded-2xl bg-white border shadow-sm">
+        <button aria-expanded={open} className="w-full p-4 text-left" onClick={()=>{expand(open?'':key);set(blank)}}>
+          <span className="flex gap-3 items-center">
+            <span className="rounded-xl bg-teal-50 text-teal-800 p-2.5"><Landmark size={21}/></span>
+            <span className="flex-1 min-w-0 break-words">
+              <strong>{bank}</strong>
+              <span className="block text-slate-500 text-xs">{assets.length===1?'1 ativo':assets.length+' ativos'} · {percent.toFixed(1).replace('.',',')}%</span>
+            </span>
+            <b className="tabular-nums text-sm sm:text-base">{money(balance)}</b>
+            <ChevronDown size={17} className={open?'rotate-180':''}/>
+          </span>
+          <span className="block rounded-full bg-slate-100 mt-3"><span className="block h-1.5 rounded-full bg-teal-600" style={{width:percent+'%'}}/></span>
+        </button>
+        {open&&<div className="px-4 pb-4 border-t">
+          {assets.map(r=><div key={r.id} className="py-3 border-b">
+            <div className="flex justify-between gap-3"><strong className="break-words min-w-0">{r.title}</strong><span>{money(r.cents)}</span></div>
+            <div className="flex gap-5 text-sm">
+              <button className="py-3 text-teal-800" onClick={()=>set({...r,amount:String(r.cents/100)})}>Editar</button>
+              <button className="py-3 text-rose-700" onClick={()=>{if(confirm('Excluir este saldo do mês?')&&save(rows.filter(a=>a.id!==r.id)))set(blank)}}>Excluir</button>
+            </div>
+          </div>)}
+          {editing?<form className="space-y-3 pt-4" onSubmit={e=>{e.preventDefault();submit()}}>
+            <label className="block">Ativo<input autoFocus className={field} list="asset-titles" required placeholder="Ex.: Cofrinho de viagem" value={form.title} onChange={e=>set({...form,title:e.target.value})}/></label>
+            <datalist id="asset-titles">{titles.map(title=><option key={title} value={title}/>)}</datalist>
+            <label className="block">Saldo<input className={field} required placeholder="R$ 0,00" type="number" inputMode="decimal" min="0" step="0.01" value={form.amount} onChange={e=>set({...form,amount:e.target.value})}/></label>
+            <button className={action} disabled={!form.title.trim()}>{form.id?'Salvar saldo':'Adicionar ativo'}</button>
+            <button type="button" className="p-3" onClick={()=>set(blank)}>Cancelar</button>
+          </form>:<button className="btn w-full rounded-xl mt-3 bg-teal-50 text-teal-800 p-3 gap-2" onClick={()=>set({...blank,bank})}><Plus size={16}/>Novo ativo</button>}
+          {!normalized.some(r=>r.bank===bank)&&<button className="text-sm text-rose-700 pt-4" onClick={()=>{
+            if(confirm('Remover este banco sem ativos?')&&saveBanks(registered.filter(b=>bankKey(b)!==key))){expand('');set(blank)}
+          }}>Remover banco</button>}
+        </div>}
       </article>
-    })}{note}<DiarySync/>
+    })}
+    <p className="text-sm text-slate-600">Informe o saldo de cada ativo no mês. Os aportes em Investimentos são registrados separadamente.</p>
+    <Portfolio rows={normalized} open={m=>{changeMonth(m);document.getElementById('asset-list')?.scrollIntoView()}}/>
+    {note}<DiarySync/>
   </section>
 }
+
+const clean=(name:string)=>name.trim().replace(/\s+/g,' ')
+const bankKey=(name:string)=>clean(name).toLocaleLowerCase('pt-BR')
+const sum=(items:Asset[])=>items.reduce((total,r)=>total+r.cents,0)

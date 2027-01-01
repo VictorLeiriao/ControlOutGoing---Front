@@ -1,22 +1,104 @@
+import {quickQuery} from './conversation'
+import {Habit,completed,scheduled} from './habits'
 import {Goal,agenda,assets,day,intake,ledger,norm,offset,pretty,progress,read,sessions,summary} from './pocket'
 import {money,Asset} from './personal'
-import {prefix,upload} from './diarySync'
+import {session} from './expenseQueue'
+import {prefix,upload,saveDocument} from './diarySync'
 
 export type Action={key:string,body:unknown,replace?:boolean,root:string}
 export type Answer={text:string,action?:Action,exercise?:string}
+export type UndoEntry={root:string,key:string,before:string,after:string}
+export function saveWithUndo(root:string,key:string,rows:unknown[]):UndoEntry{
+ if(!session()||prefix()!==root)throw Error()
+ const k=root+key
+ const before=localStorage.getItem(k)||'[]'
+ const after=JSON.stringify(rows)
+ saveDocument(k,after)
+ if(localStorage.getItem(root+'sync'))void upload(k).catch(()=>{})
+ return {root,key,before,after}
+}
+export function undoEntry(entry:UndoEntry){
+ if(localStorage.getItem(entry.root+entry.key)!==entry.after)throw Error()
+ saveWithUndo(entry.root,entry.key,JSON.parse(entry.before))
+}
 export function applyAction(a:Action){
- if(prefix()!==a.root)throw Error()
- const k=a.root+a.key
+ if(!session()||prefix()!==a.root)throw Error()
  const list=read<unknown>(a.key)
+ if(a.key==='habits'&&read<Habit>('habits').some(h=>norm(h.title)===norm((a.body as Habit).title)))throw Error()
+ if(a.key.startsWith('habitLog.')||a.key.startsWith('done.')){
+  if(!a.key.endsWith(day())||list.includes(a.body))throw Error()
+ }
  const next=a.replace?[a.body,...list.slice(1)]:a.key==='notes'?[a.body,...list]:[...list,a.body]
- localStorage.setItem(k,JSON.stringify(next))
- localStorage.setItem('dirty.'+k,'yes')
- if(localStorage.getItem(a.root+'sync'))void upload(k).catch(()=>{})
+ return saveWithUndo(a.root,a.key,next)
 }
 const amount=(s:string)=>Number(s.replace(/\.(?=\d{3}(?:\D|$))/g,'').replace(',','.'))
 export async function answer(raw:string,context:string):Promise<Answer|undefined>{
+ const quick=await quickQuery(raw)
+ if(quick)return {text:quick}
  const q=norm(raw),date=day()
  const action=(key:string,body:unknown,text:string,replace=false)=>({text,action:{key,body,replace,root:prefix()}})
+ const newHabit=q.match(/^(?:criar|novo) habito (.+)$/)
+ if(newHabit){
+  const title=raw.trim().replace(/^\S+\s+\S+\s+/,'').trim()
+  if(title.length>80||read<Habit>('habits').some(h=>norm(h.title)===norm(title)))return {text:'Escolha um nome único com até 80 caracteres.'}
+  return action('habits',{id:crypto.randomUUID(),title,source:'Manual',target:1,start:date},'Criar hábito diário manual “'+title+'”?')
+ }
+ const goal=q.match(/^(?:criar |nova )?meta (?:de )?(agua|proteina|treinos|patrimonio) (?:r\$\s*)?(\d+(?:[.,]\d+)?)\s*(ml|g|l|dias)?$/)
+ if(goal){
+  const [,name,value,u]=goal
+  const [kind,unit,allowed]={agua:['Água','ml hoje',['ml','l']],proteina:['Proteína','g hoje',['g']],treinos:['Treinos','dias nos últimos 7',['dias']],patrimonio:['Patrimônio','R$',['']]}[name] as [string,string,string[]]
+  const target=Number(value.replace(',','.'))*(u==='l'?1000:1)
+  if(!allowed.includes(u||'')||!Number.isFinite(target)||target<=0||(name==='treinos'&&(!Number.isInteger(target)||target>7)))return {text:'Confira o valor e a unidade. Exemplos: meta água 2 l, meta proteína 90 g, meta treinos 3 dias.'}
+  if(read<Goal>('goals').some(g=>g.kind===kind&&g.target===target))return {text:'Essa meta já existe. Confira em Minhas metas.'}
+  return action('goals',{id:crypto.randomUUID(),title:kind,kind,unit,target,amount:0,deposit:0},'Criar meta de '+kind+' · '+target.toLocaleString('pt-BR')+' '+unit+'?')
+ }
+ const habit=q.match(/^(?:conclui|completei|marcar) (?:o )?habito (.+)$/)
+ if(habit||/^(?:meus )?habitos(?: de hoje)?[?]?$/.test(q)){
+  const rows=read<Habit>('habits').filter(h=>scheduled(h))
+  if(!habit)return {text:rows.map(h=>(completed(h)?'✓ ':'○ ')+h.title).join('\n')||'Crie um hábito na tela Hoje.'}
+  const h=rows.find(r=>norm(r.title)===habit[1])
+  if(!h)return {text:'Não encontrei esse hábito. Digite Meus hábitos.'}
+  if(completed(h))return {text:'Já concluído hoje.'}
+  if(h.source!=='Manual')return {text:'Conclusão automática pelo registro de '+h.source+'.'}
+  return action('habitLog.'+date,h.id,'Concluir '+h.title+' hoje?')
+ }
+ const task=q.match(/^(?:conclui|completei) (?:a )?atividade (.+)$/)
+ if(task){
+  const found=agenda(date).filter(t=>norm(t.title)===task[1]&&!t.done)
+  if(found.length!==1)return {text:'Confira o nome e as atividades pendentes em Minha agenda.'}
+  return action('done.'+date,found[0].id,'Concluir '+found[0].title+' às '+found[0].time+' hoje?')
+ }
+ const named=raw.trim().replace(/\s+/g,' ').replace(/[.!?]$/,'')
+ const request=named.replace(/^(?:por favor,? )?(?:me (?:lembra|lembre)(?: de)?|lembrar(?: de)?|marcar?|marque|agendar?|agende|criar compromisso|compromisso|lembrete) (?:um |uma )?/i,'')
+ const match=request.match(/^(?:(.+?) )?(hoje|amanhã|amanha|depois de amanhã|depois de amanha|segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo|\d{1,2}\/\d{1,2}(?:\/\d{4})?)(?:-feira)? (?:às |as |para as |para às )?(\d{1,2})(?:(?::|h)(\d\d)?| horas?)?(?: (.+))?$/i)
+ if(match&&(request!==named||/ (?:às|as) \d{1,2}|\d{1,2}:\d\d/i.test(named))&&!/^(toda|todo|todas|todos|anote|anota|anotar|gastei|comprei|fiz) /.test(q)){
+  const when=norm(match[2]),hh=+match[3],mm=Number(match[4]||0)
+  const title=[match[1],match[5]].filter(Boolean).join(' ').trim()
+  const time=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')
+  let on=date
+  const weekday=['domingo','segunda','terca','quarta','quinta','sexta','sabado'].indexOf(when)
+  if(weekday!==-1){
+   const distance=(weekday-new Date().getDay()+7)%7
+   on=offset(date,distance||(+new Date(date+'T'+time)<Date.now()?7:0))
+  }else if(when.includes('/')){
+   const [d,m,y]=when.split('/')
+   on=(y||date.slice(0,4))+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0')
+   if(!y&&on<date)on=String(+date.slice(0,4)+1)+on.slice(4)
+  }else if(when!=='hoje')on=offset(date,when==='amanha'?1:2)
+  if(hh>23||mm>59||day(new Date(on+'T12:00:00'))!==on||on<date||!title||title.length>100)return {text:'Confira título, dia e horário. Exemplo: agendar dentista amanhã às 15:30.'}
+  if(agenda(on).some(t=>t.time===time&&norm(t.title)===norm(title)))return {text:'Esse compromisso já está agendado.'}
+  return action('appointments',{id:crypto.randomUUID(),date:on,time,title,minutes:10},'Agendar uma vez em '+pretty(on)+' às '+time+' · '+title+'?'+(agenda(on).some(t=>t.time===time)?' Outro compromisso começa nesse horário.':''))
+ }
+ if(/^(?:agendar|agende|marcar|marque|me lembra|me lembre|lembrete|compromisso)\b/.test(q))return {text:'Inclua o título e horário. Exemplo: agendar consulta 22/07 às 09:30.'}
+ const schedule=q.match(/^toda (segunda|terca|quarta|quinta|sexta)(?:-feira)? (?:as )?([01]?\d|2[0-3]):([0-5]\d) (.+)$/)
+ if(schedule){
+  const weekday=['','segunda','terca','quarta','quinta','sexta'].indexOf(schedule[1])
+  const time=schedule[2].padStart(2,'0')+':'+schedule[3]
+  const title=raw.trim().split(/:\d\d\s+/).slice(1).join(' ').trim()
+  if(!title||title.length>100)return {text:'Confira o título da atividade.'}
+  if(read<{day:number,time:string}>('agenda').some(t=>t.day===weekday&&t.time===time))return {text:'Já existe uma atividade nesse horário. Confira o cronograma.'}
+  return action('agenda',{id:crypto.randomUUID(),day:weekday,time,title,minutes:10},'Repetir toda '+schedule[1]+' às '+time+' · '+title+'? Aviso de 10 minutos se ativo.')
+ }
  if(/^anot(a|ar|e)\b/.test(q)){
   const text=raw.replace(/^\S+\s*:?\s*/,'').trim()
   return text?action('notes',{id:crypto.randomUUID(),date,text},'Anotar “'+text+'”?'):{text:'O que quer anotar?'}

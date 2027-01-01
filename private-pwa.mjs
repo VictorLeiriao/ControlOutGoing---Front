@@ -4,10 +4,10 @@ import { extname } from 'node:path'
 
 // Serve only compiled PWA assets. Bind to loopback behind Tailscale Serve.
 const root = new URL('./dist/', import.meta.url)
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' }
+const types = { '.gz':'application/octet-stream', '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' }
 const files = new Map()
 for (const path of ['index.html', 'manifest.webmanifest', 'sw.js', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'vite.svg',
-  ...readdirSync(new URL('assets/', root)).filter(x => /^[a-zA-Z0-9_]+-[\w-]+\.(js|css)$/.test(x)).map(x=>'assets/'+x)]) {
+  ...readdirSync(new URL('assets/', root)).filter(x => /^[\w-]+-[\w-]+\.(js|css|traineddata\.gz)$/.test(x)).map(x=>'assets/'+x)]) {
   files.set('/'+path, readFileSync(new URL(path, root)))
 }
 http.createServer((req, res) => {
@@ -33,6 +33,6 @@ http.createServer((req, res) => {
   }
   res.writeHead(200, {'Content-Type':types[extname(key)], 'Cache-Control':'no-cache',
     'X-Content-Type-Options':'nosniff', 'X-Frame-Options':'DENY',
-    'Content-Security-Policy':"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.nal.usda.gov https://world.openfoodfacts.org; frame-ancestors 'none'; base-uri 'none'"})
+    'Content-Security-Policy':key.startsWith('/assets/ocr-worker-')?"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'":"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.nal.usda.gov https://world.openfoodfacts.org https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net; frame-ancestors 'none'; base-uri 'none'"})
   res.end(files.get(key))
 }).listen(Number(process.env.FINANCE_WEB_PORT || 5179),'127.0.0.1',()=>console.log('Private PWA ready'))

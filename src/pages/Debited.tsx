@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Edit, Trash2, X, CheckCircle, AlertCircle } from 'lucide-react';
 import apiService, { ApiError, Debited as DebitedType } from '../services/ApiService';
 
@@ -10,6 +10,11 @@ const Debited: React.FC = () => {
   const [success, setSuccess] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editingId !== null) nameInput.current?.focus();
+  }, [editingId]);
 
   const loadItems = async () => {
     setIsLoading(true);
@@ -107,25 +112,26 @@ const Debited: React.FC = () => {
       </div>
 
       {error && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex justify-between items-center text-red-700">
+        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg flex justify-between items-center text-red-700" role="alert">
           <div className="flex items-center"><AlertCircle className="h-5 w-5 mr-2" /> {error}</div>
-          <button onClick={() => setError('')}><X className="h-4 w-4" /></button>
+          <button type="button" aria-label="Fechar erro" onClick={() => setError('')}><X className="h-4 w-4" /></button>
         </div>
       )}
 
       {success && (
-        <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg flex justify-between items-center text-green-700">
+        <div className="mb-6 p-4 bg-green-50 border border-green-200 rounded-lg flex justify-between items-center text-green-700" role="status">
           <div className="flex items-center"><CheckCircle className="h-5 w-5 mr-2" /> {success}</div>
-          <button onClick={() => setSuccess('')}><X className="h-4 w-4" /></button>
+          <button type="button" aria-label="Fechar confirmação" onClick={() => setSuccess('')}><X className="h-4 w-4" /></button>
         </div>
       )}
 
       <div className={`card p-6 border-2 transition-all ${editingId ? 'border-primary-500 bg-primary-50/10' : 'border-transparent'}`}>
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4" aria-label={editingId !== null ? 'Editar conta debitada' : 'Cadastrar conta debitada'}>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl">
             <div>
               <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-1">Nome</label>
               <input
+                ref={nameInput}
                 type="text"
                 id="name"
                 className="input"
@@ -180,6 +186,7 @@ const Debited: React.FC = () => {
             <div className="p-6 text-center text-gray-600">Nenhum item cadastrado.</div>
           ) : (
             <table className="w-full">
+              <caption className="sr-only">Contas cadastradas e valores disponíveis</caption>
               <thead className="bg-gray-50">
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Nome</th>
@@ -193,10 +200,10 @@ const Debited: React.FC = () => {
                     <td data-label="Nome" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{item.name}</td>
                     <td data-label="Valor Disponível" className="px-6 py-4 whitespace-nowrap text-sm font-bold text-primary-600">{formatCurrency(item.value)}</td>
                     <td data-label="Ações" className="px-6 py-4 whitespace-nowrap text-sm font-medium flex gap-4">
-                      <button onClick={() => handleEditClick(item)} className="text-primary-600 hover:text-primary-900" title="Editar">
+                      <button type="button" aria-label={'Editar '+item.name} onClick={() => handleEditClick(item)} className="text-primary-600 hover:text-primary-900" title="Editar">
                         <Edit className="h-4 w-4" />
                       </button>
-                      <button onClick={() => handleDelete(item.id)} className="text-red-600 hover:text-red-900" disabled={isLoading} title="Excluir">
+                      <button type="button" aria-label={'Excluir '+item.name} onClick={() => handleDelete(item.id)} className="text-red-600 hover:text-red-900" disabled={isLoading} title="Excluir">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </td>

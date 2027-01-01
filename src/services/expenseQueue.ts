@@ -7,7 +7,7 @@ export interface Catalog {
 }
 
 export type Kind = 'expense' | 'income' | 'investment'
-export type Fields = { value: number, date: string, description?: string, isRecurring?: boolean,
+export type Fields = { paymentMethod?:string | null, dueDate?:string | null, value: number, date: string, description?: string, isRecurring?: boolean,
   startDate?: string, idIncome?: number, idInvestmentType?: number, idCategory?: number,
   idDebited?: number, idSubCategory?: number | null, installmentCount?: number }
 export interface Change {

@@ -7,6 +7,11 @@ type Document={name:string,revision:number,body:string}
 export function useAssets(){
  const [rows,save]=useRows<Asset>('assets')
  const [loaded,update]=useState<Asset[]|null>(null)
+ useEffect(()=>{
+  const refresh=()=>update(null)
+  window.addEventListener('personal-refresh',refresh)
+  return ()=>window.removeEventListener('personal-refresh',refresh)
+ },[])
  const key=prefix()+'assets'
  useEffect(()=>{
   let active=true

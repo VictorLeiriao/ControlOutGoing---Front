@@ -26,8 +26,9 @@ try {
     $headers = Join-Path $out '_headers'
     (Get-Content $headers -Raw).Replace('https://*.ts.net:8443', "https://${dns}:8443") | Set-Content $headers -Encoding ascii
     foreach ($f in (Get-ChildItem $out -Recurse -File -Force)) {
-        if ($f.Name -notmatch '^(index\.html|icon-\d+\.png|_headers|vite\.svg|sw\.js|manifest\.webmanifest|index-[\w-]+\.(css|js))$') {
-            throw "Arquivo inesperado: $($f.Name)"
+        $relative = [IO.Path]::GetRelativePath($out, $f.FullName).Replace('\', '/')
+        if ($relative -notmatch '^(index\.html|icon-\d+\.png|_headers|vite\.svg|sw\.js|manifest\.webmanifest|assets/[\w-]+\.(css|js|traineddata\.gz))$') {
+            throw "Arquivo inesperado: $relative"
         }
     }
     & $w pages deploy $out --project-name $Project --branch main --commit-dirty=true

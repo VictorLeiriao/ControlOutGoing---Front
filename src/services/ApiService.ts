@@ -5,8 +5,11 @@ export interface LoginRequest {
 }
 
 export interface LoginResponse {
-  success: boolean;
+  success?: boolean;
   token?: string;
+  requiresTwoFactor?: boolean;
+  challengeId?: string;
+  challengeToken?: string;
   user?: {
     id: string;
     userName: string;
@@ -60,8 +63,8 @@ export interface IncomeTypeResponse {
 
 export interface GetIncomeTypesResponse {
   value: IncomeType[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -97,21 +100,23 @@ export interface ExpenseCategoryResponse {
 
 export interface UpdateExpenseCategoryResponse {
   value: ExpenseCategory;
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
 
 export interface GetExpenseCategoriesResponse {
   value: ExpenseCategory[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
 
 export interface ExpenseRequest {
+  paymentMethod?:string | null;
+  dueDate?:string | null;
   isRecurring?: boolean;
   installmentCount?: number;
   description: string;
@@ -126,6 +131,8 @@ export interface ExpenseResponse {
 }
 
 export interface Expense {
+  paymentMethod?:string | null;
+  dueDate?:string | null;
   isRecurring?: boolean;
   installmentCount?: number;
   startDate?: string;
@@ -142,8 +149,8 @@ export interface Expense {
 
 export interface GetExpensesResponse {
   value: Expense[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -159,8 +166,8 @@ export interface UserIncome {
 
 export interface GetUserIncomesResponse {
   value: UserIncome[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -177,8 +184,8 @@ export interface DebitedRequest {
 
 export interface GetDebitedResponse {
   value: Debited[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -201,8 +208,8 @@ export interface InvestmentPerType {
 
 export interface GetInvestmentsPerTypeResponse {
   value: InvestmentPerType[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -220,8 +227,8 @@ export interface InvestmentTypeRequest {
 
 export interface GetInvestmentTypesResponse {
   value: InvestmentType[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -243,8 +250,8 @@ export interface InvestmentRequest {
 
 export interface GetInvestmentsResponse {
   value: Investment[];
-  formatters: any[];
-  contentTypes: any[];
+  formatters: unknown[];
+  contentTypes: unknown[];
   declaredType: null;
   statusCode: number;
 }
@@ -275,6 +282,25 @@ class ApiService {
     const key = snapshotKey(this.token, endpoint, options.method)
     const cached = async () => {
       const result = key && await snapshot<T>(key).catch(() => undefined)
+      const monthly = /^\/(OutGoing|User\/UserIncome)\?date=(\d{4})-(\d{2})-\d{2}$/i.exec(endpoint)
+      const cachedValue = result as {value?:unknown[]} | undefined
+      if (key && monthly && (!result || (Array.isArray(cachedValue?.value) && !cachedValue.value.length))) {
+        const history = await snapshot<{value: Array<{date:string,isRecurring?:boolean,startDate?:string}>}>(
+          [key[0], '/' + monthly[1]]).catch(() => undefined)
+        if (Array.isArray(history?.value)) {
+          const month = monthly[2] + '-' + monthly[3]
+          const projected = history.value.flatMap(item => {
+            const entryMonth = item.date.slice(0, 7)
+            if (entryMonth === month) return [item]
+            if (!item.isRecurring || entryMonth > month) return []
+            const day = Number(item.date.slice(8, 10))
+            const lastDay = new Date(Number(monthly[2]), Number(monthly[3]), 0).getDate()
+            return [{...item, startDate: item.startDate || item.date,
+              date: month + '-' + String(Math.min(day, lastDay)).padStart(2, '0') + item.date.slice(10)}]
+          })
+          if (projected.length || result === undefined) return { value: projected } as T
+        }
+      }
       if (result !== undefined) return result
       throw { success: false, message: 'Sem cópia local para esta consulta. Reconecte ao servidor.' }
     }
@@ -362,6 +388,12 @@ class ApiService {
       console.error('Erro no login:', error);
       throw error;
     }
+  }
+
+  async completeTwoFactorLogin(challengeId:string,challengeToken:string,code:string):Promise<LoginResponse> {
+    const response=await this.makeRequest<LoginResponse>('/two-factor/login',{method:'POST',body:JSON.stringify({challengeId,challengeToken,code})})
+    if(response.success&&response.token)this.setToken(response.token)
+    return response
   }
 
   async register(userData: RegisterRequest): Promise<RegisterResponse> {
@@ -568,7 +600,7 @@ class ApiService {
     }
   }
 
-  async deleteExpense(id: number) { return this.makeRequest<any>(`/OutGoing/${id}`, { method: 'DELETE' }); }
+  async deleteExpense(id: number) { return this.makeRequest<unknown>(`/OutGoing/${id}`, { method: 'DELETE' }); }
 
   async getExpenses(dateString?: string): Promise<GetExpensesResponse> {
     try {

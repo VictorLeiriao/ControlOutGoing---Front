@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict')
+const {buildSync}=require('esbuild')
+const vm=require('node:vm')
+const code=buildSync({entryPoints:['src/services/purchaseGoal.ts'],bundle:true,write:false,format:'iife',globalName:'PurchaseGoalTest',platform:'browser'}).outputFiles[0].text
+const context={};vm.runInNewContext(code,context)
+const {projectPurchase,projectedDate,ageAt,monthsWithoutYield,purchaseMilestones,purchaseGoalError}=context.PurchaseGoalTest
+const goal={target:106,amount:100,deposit:0}
+assert.equal(projectPurchase(goal).months,1)
+assert.equal(projectPurchase({...goal,target:100}).months,0)
+assert.equal(projectPurchase({...goal,amount:0}).months,null)
+assert.equal(projectPurchase({...goal,amount:0,deposit:10}).months,9)
+assert.equal(projectedDate(12,new Date(2026,11,30)).getFullYear(),2027)
+assert.equal(ageAt('2000-01-01',new Date(2030,0,2)),30)
+assert.equal(monthsWithoutYield({target:100,amount:10,deposit:10}),9)
+assert.equal(monthsWithoutYield({target:100,amount:10,deposit:0}),null)
+assert.deepEqual(Array.from(purchaseMilestones({target:100,amount:50,deposit:0}),x=>x.months===0),[true,true,false,false])
+assert.equal(purchaseGoalError({target:100,amount:10,deposit:5}),null)
+assert.match(purchaseGoalError({target:Infinity,amount:10,deposit:5}),/objetivo/)
+assert.match(purchaseGoalError({target:100,amount:-1,deposit:5}),/reservado/)
+assert.match(purchaseGoalError({target:100,amount:10,deposit:5,birthDate:'2027-02-29'},new Date(2027,2,1)),/nascimento/)
+assert.equal(purchaseGoalError({target:100,amount:10,deposit:5,birthDate:'2027-03-01'},new Date(2027,2,1,8)),null)
+console.log('Purchase goals OK')

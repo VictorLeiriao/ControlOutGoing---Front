@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import {archive,commitVersion} from '../services/diarySync'
 import { discard, Kind, Pending, pending, session } from '../services/expenseQueue'
 import { ScheduleBadge } from './Schedule'
 
@@ -40,8 +41,10 @@ export default function QueuePanel({ kind, refresh }: { kind: Kind, refresh?: ()
         {row.conflict ? 'O registro mudou no servidor. Confira a versão atual antes de refazer a operação.' :
           'O servidor recusou a alteração. Confira os dados e refaça a operação.'}
         <button className="btn underline p-2" onClick={() => {
-          if (confirm('Descartar esta alteração local?')) void discard(row).catch(() => setError(true))
-        }}>Descartar</button>
+          if(owner!==session()?.owner)return
+          const key=archive('finance.'+kind,JSON.stringify([row]),'financial',0,row.key as ReturnType<typeof crypto.randomUUID>)
+          void commitVersion(key).then(()=>discard(row)).catch(()=>setError(true))
+        }}>Arquivar sem apagar</button>
       </div>}
     </div>)}
     <p className="text-xs text-gray-600">A lista abaixo mostra a última versão recebida do servidor.</p>

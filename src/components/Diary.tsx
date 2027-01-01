@@ -3,11 +3,16 @@ import {useState} from 'react'
 import {useRows} from '../services/personal'
 import {prefix} from '../services/diarySync'
 import api from '../services/ApiService'
-import table from '../services/taco.json'
+import {barcodeKey,findBarcode} from '../services/productLibrary'
+import {dishes} from '../services/dishes'
+import {openFoodFacts,total} from '../services/nutrients'
 
-export type Food={name:string,v:(number|null)[]}
+export type Food={
+ name:string,v:(number|null)[],barcode?:string,source?:string,sourceUrl?:string,estimated?:boolean,
+ ingredients?:{name:string,grams:number}[],custom?:number[]
+}
 export type Entry=Food & {grams:number,meal?:string}
-export const water=(grams:number):Entry=>({name:'Água bebida',grams,v:[0,0,0,0,0,null,null,null,100]})
+export const water=(grams:number):Entry=>({name:'Água bebida',grams,v:[0,0,0,0,0,null,null,null,100,0,0,0,0,0,null,null,0]})
 export const normalize=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 export const input='block min-w-0 w-full border rounded-lg p-3 bg-white'
 export const btn='btn btn-primary p-3'
@@ -18,8 +23,7 @@ export function mealDraft(text:string){
   const name=normalize(text.slice(m.index!+m[0].length,matches[i+1]?.index??text.length))
    .replace(/\b(de|da|do|e|tomei|bebi|comi|mais|um|uma)\b/g,' ').replace(/[^a-z ]/g,' ').trim()
   const grams=Number(m[1].replace(',','.'))*(/^(kg|l)$/i.test(m[2])?1000:1)
-  const terms=name.split(/\s+/)
-  const options:Food[]=name==='agua'?[water(grams)]:!name?[]:table.filter(f=>terms.every(t=>normalize(f.name).includes(t)))
+  const options:Food[]=name==='agua'?[water(grams)]:!name?[]:dishes(name)
   return {name,grams,options,liquid:/l$/i.test(m[2])}
  })
 }
@@ -44,9 +48,12 @@ export function History({date,rows,plan}:{date:string,rows:Entry[],plan?:Plan}){
   const day=d.toLocaleDateString('sv-SE')
   const read=(key:string)=>JSON.parse(localStorage.getItem(prefix()+key+'.'+day)||'[]')
   const items:Entry[]=i?read('nutrition'):rows
-  const total=(n:number)=>Math.round(items.reduce((sum,r)=>sum+(r.v[n]??0)*r.grams/100,0))
+  const nutrient=(n:number)=>{
+   const value=total(items,n)
+   return value.value==null?'—':Math.round(value.value)+(value.missing?'*':'')
+  }
   const sessions:Workout[]=i?read('workout'):work
-  return {day,lifts:sessions.filter(r=>r.strength),waist:i?read('weight')[1]:log[1],kcal:total(0),protein:total(1),water:items.filter(r=>r.name==='Água bebida').reduce((s,r)=>s+r.grams,0),kg:i?read('weight')[0]:log[0],minutes:(i?read('workout'):work).reduce((s:number,r:{minutes:number})=>s+r.minutes,0),has:items.length>0}
+  return {day,lifts:sessions.filter(r=>r.strength),waist:i?read('weight')[1]:log[1],kcal:nutrient(0),protein:nutrient(1),water:items.filter(r=>r.name==='Água bebida').reduce((s,r)=>s+r.grams,0),kg:i?read('weight')[0]:log[0],minutes:(i?read('workout'):work).reduce((s:number,r:{minutes:number})=>s+r.minutes,0),has:items.length>0}
  })
  const days=records.slice(0,range)
  const recent=records.filter(r=>r.waist)
@@ -102,21 +109,30 @@ export function History({date,rows,plan}:{date:string,rows:Entry[],plan?:Plan}){
  </>
 }
 
-export function Scanner({pick,query}:{pick:(f:Food)=>void,query:(q:string)=>void}){
+export function Scanner({pick,query,foods=[]}:{pick:(f:Food)=>void,query:(q:string)=>void,foods?:Food[]}){
  const [code,set]=useState('')
  const [msg,status]=useState('')
  const [names,show]=useState<string[]>([])
  async function lookup(value:string){
-  if(!/^\d{8,14}$/.test(value)){status('Confira o código.');return}
+  if(!barcodeKey(value)){status('Confira o código de 8, 12, 13 ou 14 dígitos.');return}
+  const saved=findBarcode(foods,value)
+  if(saved.length>1){status('Há mais de um produto salvo com esse código. Corrija em Produtos salvos.');return}
+  if(saved.length===1){pick(saved[0]);status('Produto encontrado nos seus favoritos.');return}
   status('Consultando…')
   try{
-   const res=await fetch('https://world.openfoodfacts.org/api/v2/product/'+value+'.json?fields=product_name,nutriments,nutrition_data_per',{signal:AbortSignal.timeout(10000),referrerPolicy:'no-referrer'})
-   const {product:p}=await res.json()
-   const n=p.nutriments
-   if(!p.product_name||!Number.isFinite(n['energy-kcal_100g']))throw Error()
-   pick({name:p.product_name+' · Open Food Facts',v:['energy-kcal','proteins','carbohydrates','fat','fiber','calcium','iron','sodium'].map((k,i)=>Number.isFinite(n[k+'_100g'])?n[k+'_100g']*(i>=5?1000:1):null).concat([null])})
-   status('Confira o rótulo por 100 g. Para valores por 100 ml, use a quantidade em ml.')
-  }catch{status('Produto indisponível. Pesquise pelo nome.')}
+   const res=await fetch('https://world.openfoodfacts.org/api/v2/product/'+value+'.json?fields=product_name,nutriments,nutrition_data_per',{signal:AbortSignal.timeout(7000),referrerPolicy:'no-referrer'})
+   const {product:p}=await res.json();const n=p?.nutriments
+   if(p?.product_name&&Number.isFinite(n?.['energy-kcal_100g'])){pick({name:p.product_name+' · Open Food Facts',barcode:value,source:'Open Food Facts',sourceUrl:'https://world.openfoodfacts.org/product/'+value,v:openFoodFacts(n)});status('Encontrado no Open Food Facts. Confira o rótulo por 100 g.');return}
+   }catch{/* Continue with the next food source. */}
+  try{
+   const res=await fetch('https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&query='+encodeURIComponent(value)+'&pageSize=1',{signal:AbortSignal.timeout(7000),referrerPolicy:'no-referrer'});const data=await res.json();const f=data.foods?.[0]
+    if(f?.description){const ns=(f.foodNutrients||[]).reduce((a:Record<number,number>,n:{nutrientId:number,value:number})=>(a[n.nutrientId]=n.value,a),{} as Record<number,number>);const v=[ns[1008]??null,ns[1003]??null,ns[1005]??null,ns[1004]??null,ns[1079]??null,ns[1087]??null,ns[1089]??null,null,null,ns[2000]??null,null,null,ns[1258]??null,ns[1257]??null,ns[1092]??null,null,ns[1162]??null] as (number|null)[];pick({name:f.description+' · USDA',barcode:value,source:'USDA FoodData Central',sourceUrl:'https://fdc.nal.usda.gov/food-details/'+f.fdcId+'/nutrients',v});status('Encontrado no USDA. Confira o rótulo por 100 g.');return}
+   }catch{/* Continue with the local barcode reader. */}
+  try{
+    const ai=await api.authenticatedRequest<{found:boolean,name?:string,energyKcal?:number,proteinG?:number,carbohydrateG?:number,fatG?:number,fiberG?:number,sodiumMg?:number,sugarsG?:number,source?:string}>('/personal/barcode',{method:'POST',body:JSON.stringify({code:value}),signal:AbortSignal.timeout(30000)})
+   if(ai.found&&ai.name){const v=[ai.energyKcal??null,ai.proteinG??null,ai.carbohydrateG??null,ai.fatG??null,ai.fiberG??null,null,ai.sodiumMg??null,null,null,ai.sugarsG??null,null,null,null,null,null,null,null] as (number|null)[];pick({name:ai.name+' · revisão necessária',barcode:value,source:ai.source,v});status('A IA local encontrou uma sugestão. Confira todos os valores no rótulo antes de salvar.');return}
+   }catch{/* Let the user search or enter the label manually. */}
+  status('Não encontrei esse código nas fontes disponíveis nem na IA local. Pesquise pelo nome ou cadastre pela tabela.')
  }
  async function photo(file:File,barcode:boolean){
   status('Analisando…')
@@ -128,8 +144,12 @@ export function Scanner({pick,query}:{pick:(f:Food)=>void,query:(q:string)=>void
    canvas.width=img.width*ratio;canvas.height=img.height*ratio
    canvas.getContext('2d')!.drawImage(img,0,0,canvas.width,canvas.height);img.close()
    if(barcode){
-    const {BrowserMultiFormatReader}=await import('@zxing/browser')
-    const value=new BrowserMultiFormatReader().decodeFromCanvas(canvas).getText()
+    let value=''
+    try{const {BrowserMultiFormatReader}=await import('@zxing/browser');value=new BrowserMultiFormatReader().decodeFromCanvas(canvas).getText()}catch{
+     const result=await api.authenticatedRequest<{code:string|null}>('/receipt/barcode-image',{method:'POST',body:JSON.stringify({image:canvas.toDataURL('image/jpeg',0.72).split(',')[1]}),signal:AbortSignal.timeout(35000)})
+     value=result.code||''
+    }
+    if(!value)throw Error('Código ilegível')
     set(value);await lookup(value);return
    }
    const {foods}=await api.authenticatedRequest<{foods:string}>('/personal/photo',{method:'POST',body:JSON.stringify({image:canvas.toDataURL('image/jpeg',0.75).split(',')[1]}),signal:AbortSignal.timeout(48000)})
@@ -140,7 +160,7 @@ export function Scanner({pick,query}:{pick:(f:Food)=>void,query:(q:string)=>void
  return <details className={card}><summary>Escanear produto ou identificar prato</summary>
  <input className={input} inputMode="numeric" placeholder="Código de barras" value={code} onChange={e=>set(e.target.value)}/>
  <button className={btn} onClick={()=>lookup(code)}>Consultar código</button>
- <p className="text-xs">O código é enviado ao Open Food Facts (ODbL). A foto do prato vai para a sua API local, se configurada. Não envie fotos pessoais.</p>
+ <p className="text-xs">Primeiro buscamos nos produtos salvos, inclusive offline. Se não encontrar, o código é enviado ao Open Food Facts (ODbL). A foto do prato vai para a sua API local, se configurada. Não envie fotos pessoais.</p>
  {[true,false].map(b=><label className="block" key={String(b)}>{b?'Fotografar código':'Fotografar prato'}<input className="block w-full" type="file" accept="image/*" capture="environment" onChange={e=>{const f=e.target.files?.[0];if(f)void photo(f,b);e.target.value=''}}/></label>)}
  <p role="status">{msg}</p>{names.map((n,i)=><button className="p-2 text-teal-800" key={i} onClick={()=>query(n)}>{n}</button>)}</details>
 }

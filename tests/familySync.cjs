@@ -1,0 +1,11 @@
+const {chromium}=require('playwright-core'),{spawn}=require('node:child_process'),{once}=require('node:events'),{buildSync}=require('esbuild'),assert=require('node:assert/strict')
+const bundle=buildSync({entryPoints:['src/services/familySync.ts'],bundle:true,write:false,format:'iife',globalName:'FamilySyncTest',platform:'browser',define:{'import.meta.env':JSON.stringify({DEV:false,VITE_API_URL:''})}}).outputFiles[0].text
+const server=spawn(process.execPath,['private-pwa.mjs'],{env:{...process.env,FINANCE_WEB_PORT:'4414'},windowsHide:true})
+;(async()=>{let browser;try{
+ await once(server.stdout,'data');browser=await chromium.launch({channel:'chrome'});const page=await browser.newPage({serviceWorkers:'block'})
+ await page.route('**/merge-test',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html><body></body></html>'}))
+ await page.goto('http://127.0.0.1:4414/merge-test');await page.addScriptTag({content:bundle})
+ const result=await page.evaluate(()=>{const merge=FamilySyncTest.mergeFamilyRows,base=[{id:'a',title:'Antes'}],local=[{id:'a',title:'Local'}],remote=[{id:'a',title:'Antes'},{id:'b',title:'Outro aparelho'}];let conflict=false,deleteConflict=false,duplicate=false;try{merge(base,local,[{id:'a',title:'Remoto'}])}catch{conflict=true}try{merge(base,[],[{id:'a',title:'Remoto'}])}catch{deleteConflict=true}try{merge([],[{id:'x'},{id:'x'}],[])}catch{duplicate=true}return {merged:merge(base,local,remote),removed:merge(base,[],base),conflict,deleteConflict,duplicate,rebased:FamilySyncTest.rebaseFamilyRows([{id:'a',title:'Local'}],[{id:'a',title:'Novo local'}],[{id:'a',title:'Local'},{id:'b',title:'Outro aparelho'}])}})
+ assert.deepEqual(result.merged.map(row=>row.title),['Local','Outro aparelho']);assert.equal(result.removed.length,0);assert.equal(result.conflict,true);assert.equal(result.deleteConflict,true);assert.equal(result.duplicate,true);assert.deepEqual(result.rebased.map(row=>row.title),['Novo local','Outro aparelho'])
+ console.log('Family sync OK: independent changes merge; concurrent edits and deletions remain pending for review.')
+ }finally{await browser?.close();server.kill()}})().catch(error=>{console.error(error);process.exitCode=1})

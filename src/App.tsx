@@ -1,23 +1,38 @@
-import {Goals,Notes,Weekly} from './pages/Pocket'
-import Training from './pages/Training'
-import Nutrition from './pages/Nutrition'
+import {lazy,Suspense,useEffect,useState} from 'react'
+import {AutoReport} from './components/Report'
+import {DeviceGate} from './pages/Preferences'
 import Reminders from './components/Reminders'
 import Today from './pages/Today'
-import { Agenda, Assets } from './pages/Personal'
-import SyncCenter from './pages/SyncCenter';
-import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { session } from './services/expenseQueue';
 import AuthPage from './pages/AuthPage';
-import Dashboard from './pages/Dashboard';
-import IncomeTypes from './pages/IncomeTypes';
-import Income from './pages/Income';
-import Expenses from './pages/Expenses';
-import ExpenseCategories from './pages/ExpenseCategories';
-import Debited from './pages/Debited'; 
 import Layout from './components/Layout';
-import InvestmentTypes from './pages/InvestmentTypes'; 
-import Investments from './pages/Investments';
+const Notifications=lazy(()=>import('./pages/Notifications'))
+const Preferences=lazy(()=>import('./pages/Preferences'))
+const AdminAgent=lazy(()=>import('./pages/AdminAgent'))
+const Health=lazy(()=>import('./pages/Health'))
+const Trader=lazy(()=>import('./pages/Trader'))
+const Planning=lazy(()=>import('./pages/Planning'))
+const Goals=lazy(()=>import('./pages/Pocket').then(m=>({default:m.Goals})))
+const Notes=lazy(()=>import('./pages/Pocket').then(m=>({default:m.Notes})))
+const Weekly=lazy(()=>import('./pages/Pocket').then(m=>({default:m.Weekly})))
+const Training=lazy(()=>import('./pages/Training'))
+const Nutrition=lazy(()=>import('./pages/Nutrition'))
+const Inbox=lazy(()=>import('./pages/Inbox'))
+const Search=lazy(()=>import('./pages/Search'))
+const Focus=lazy(()=>import('./pages/Focus'))
+const Family=lazy(()=>import('./pages/Family'))
+const Agenda=lazy(()=>import('./pages/Personal').then(m=>({default:m.Agenda})))
+const Assets=lazy(()=>import('./pages/Personal').then(m=>({default:m.Assets})))
+const SyncCenter=lazy(()=>import('./pages/SyncCenter'))
+const Dashboard=lazy(()=>import('./pages/Dashboard'))
+const IncomeTypes=lazy(()=>import('./pages/IncomeTypes'))
+const Income=lazy(()=>import('./pages/Income'))
+const Expenses=lazy(()=>import('./pages/Expenses'))
+const ExpenseCategories=lazy(()=>import('./pages/ExpenseCategories'))
+const Debited=lazy(()=>import('./pages/Debited'))
+const InvestmentTypes=lazy(()=>import('./pages/InvestmentTypes'))
+const Investments=lazy(()=>import('./pages/Investments'))
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(() => Boolean(session()));
@@ -40,9 +55,20 @@ function App() {
 
   return (
     <Router>
+      <DeviceGate key={String(isAuthenticated)}>
       <div className="min-h-screen bg-gray-50">
-         {isAuthenticated && <Reminders/>}
-        <Routes>
+         {isAuthenticated && <><Reminders/><AutoReport/></>}
+        <Suspense fallback={<main className="max-w-2xl mx-auto p-6" role="status">Carregando área…</main>}><Routes>
+          <Route path="/buscar" element={isAuthenticated?<Layout onLogout={handleLogout}><Search/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/familia" element={isAuthenticated?<Layout onLogout={handleLogout}><Family/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/foco" element={isAuthenticated?<Layout onLogout={handleLogout}><Focus/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/entrada" element={isAuthenticated?<Layout onLogout={handleLogout}><Inbox/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/avisos" element={isAuthenticated?<Layout onLogout={handleLogout}><Notifications/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/preferencias" element={isAuthenticated?<Layout onLogout={handleLogout}><Preferences/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/agente-admin" element={isAuthenticated?<Layout onLogout={handleLogout}><AdminAgent/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/saude" element={isAuthenticated?<Layout onLogout={handleLogout}><Health/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/trader" element={isAuthenticated?<Layout onLogout={handleLogout}><Trader/></Layout>:<Navigate to="/auth" replace/>}/>
+          <Route path="/planejamento"  element={isAuthenticated?<Layout onLogout={handleLogout}><Planning/></Layout>:<Navigate to="/auth" replace/>}/>
           <Route path="/metas" element={isAuthenticated?<Layout onLogout={handleLogout}><Goals/></Layout>:<Navigate to="/auth" replace/>}/>
           <Route path="/notas" element={isAuthenticated?<Layout onLogout={handleLogout}><Notes/></Layout>:<Navigate to="/auth" replace/>}/>
           <Route path="/semana" element={isAuthenticated?<Layout onLogout={handleLogout}><Weekly/></Layout>:<Navigate to="/auth" replace/>}/>
@@ -191,8 +217,9 @@ function App() {
           {/* Redirecionamentos de Fallback */}
           <Route path="/" element={<Navigate to="/auth" replace />} />
           <Route path="*" element={<Navigate to={isAuthenticated ? "/meu-dia" : "/auth"} replace />} />
-        </Routes>
+        </Routes></Suspense>
       </div>
+      </DeviceGate>
     </Router>
   );
 }

@@ -11,3 +11,5 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(console.error)
 }
+
+document.documentElement.classList.toggle('night',localStorage.getItem('appearance')==='night')

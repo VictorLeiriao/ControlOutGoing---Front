@@ -1,3 +1,4 @@
+import {scheduled,Appointment} from './schedule'
 import { prefix,keys } from './diarySync'
 import { money,Asset,Task } from './personal'
 import type { Session } from '../pages/Training'
@@ -27,7 +28,7 @@ export const sessions=(end=day())=>{
 }
 export function agenda(date=day()){
  const done=read<string>('done.'+date)
- return read<Task>('agenda').filter(t=>t.day===new Date(date+'T12:00:00').getDay()).sort((a,b)=>a.time.localeCompare(b.time)).map(t=>({...t,done:done.includes(t.id)}))
+ return scheduled(read<Task>('agenda'),read<Appointment>('appointments'),date).sort((a,b)=>a.time.localeCompare(b.time)).map(t=>({...t,done:done.includes(t.id)}))
 }
 export function intake(date=day()){
  const food=read<Entry>('nutrition.'+date)
@@ -84,8 +85,9 @@ export function summary(end=day(),start=offset(end,-6)){
   ['Patrimônio',now.month?money(now.total)+' em '+pretty(now.month)+(before.month&&before.month!==now.month?' · variação entre saldos mensais '+money(now.total-before.total):' · sem dois saldos mensais distintos no período'):'Sem saldo registrado']
  ]
 }
-export type Goal={id:string,title:string,kind:string,target:number,amount:number,deposit:number,unit:string}
+export type Goal={id:string,title:string,kind:string,target:number,amount:number,deposit:number,unit:string,birthDate?:string}
 export function progress(g:Goal){
+ if(g.kind==='Compra')return g.amount
  if(g.kind==='Patrimônio')return assets().month?assets().total/100:null
  if(g.kind==='Treinos')return new Set(sessions().filter(w=>w.date>=offset(day(),-6)).map(w=>w.date)).size
  if(g.kind==='Água')return intake().ml

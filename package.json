@@ -5,19 +5,25 @@
   "type": "module",
   "scripts": {
     "test:offline": "npm run build && node tests/offline.cjs",
+    "test:sync-devices": "node tests/familyDevices.cjs && node tests/personalDevices.cjs && node tests/expenseDevices.cjs",
+    "test:portability": "node tests/diaryArchive.cjs && node tests/healthPhotoArchive.cjs && node tests/categoryArchive.cjs && node tests/archiveUi.cjs",
+    "test:keyboard": "node tests/dashboardKeyboard.cjs && node tests/debitedKeyboard.cjs && node tests/incomeTypesKeyboard.cjs && node tests/investmentTypesKeyboard.cjs && node tests/expenseCategoriesKeyboard.cjs",
     "dev": "vite",
     "build": "tsc && vite build && node build-worker.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@tesseract.js-data/por": "^1.0.0",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
     "lucide-react": "^0.294.0",
+    "pdfjs-dist": "^5.4.624",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-router-dom": "^6.20.1",
-    "recharts": "^2.8.0"
+    "recharts": "^2.8.0",
+    "tesseract.js": "^6.0.1"
   },
   "devDependencies": {
     "@types/react": "^18.2.37",

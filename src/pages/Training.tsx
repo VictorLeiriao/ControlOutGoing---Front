@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {keys,prefix} from '../services/diarySync'
+import {keys,prefix,saveDocument} from '../services/diarySync'
 import {useRows} from '../services/personal'
 import DiarySync from '../components/DiarySync'
 
@@ -27,7 +27,7 @@ export default function Training(){
   return /^\d{4}-\d\d-\d\d$/.test(day)&&day<=today()&&new Date(day+'T12:00:00').toLocaleDateString('sv-SE')===day?day:today()
  })
  const [dirty,mark]=useState(false)
- const drafts=Object.keys(localStorage).filter(k=>k.startsWith(prefix()+'gymdraft.')&&!k.endsWith(date)).sort().reverse()
+ const drafts=Object.keys(localStorage).filter(k=>k.startsWith(prefix()+'gymdraft.')&&!k.endsWith(date)&&localStorage.getItem(k)!=='[]').sort().reverse()
  function go(day:string){
   if(!day||day>today()||day===date)return
   if(dirty&&!confirm('Trocar de data? Seu rascunho ficará neste aparelho na data original.'))return
@@ -54,7 +54,7 @@ function Rest({until,stop}:{until:number,stop:()=>void}){
 function Journal({date,go,mark}:{date:string,go:(s:string)=>void,mark:(b:boolean)=>void}){
  const [sessions,save]=useRows<Session>('workout.'+date)
  const cache=prefix()+'gymdraft.'+date
- const [resume]=useState(()=>JSON.parse(localStorage.getItem(cache)||'null'))
+ const [resume]=useState(()=>{const value=JSON.parse(localStorage.getItem(cache)||'null');return Array.isArray(value)?value[0]:value})
  const [draft,set]=useState<Session|null>(resume?.draft||null)
  const [gym,mode]=useState<boolean>(resume?.gym??false)
  const [rest,seconds]=useState<number>(resume?.rest||90)
@@ -65,8 +65,8 @@ function Journal({date,go,mark}:{date:string,go:(s:string)=>void,mark:(b:boolean
  useEffect(()=>{
   mark(!!draft)
   try{
-   if(draft)localStorage.setItem(cache,JSON.stringify({draft,index,gym,rest,until,original}))
-   else localStorage.removeItem(cache)
+   if(draft)saveDocument(cache,JSON.stringify([{draft,index,gym,rest,until,original}]))
+   else if(localStorage.getItem(cache))saveDocument(cache,'[]')
    warn('')
   }catch{warn('Sem espaço para salvar o rascunho neste aparelho.')}
  },[cache,draft,index,gym,rest,until,original,mark])
@@ -81,6 +81,8 @@ function Journal({date,go,mark}:{date:string,go:(s:string)=>void,mark:(b:boolean
  const movements=history.flatMap(s=>(s.lifts||[]).map(l=>({...l,day:s.day,i:s.i})))
  const names=[...new Map(movements.map(l=>[norm(l.name),l.name])).values()]
  const records=movements.filter(l=>norm(l.name)===norm(names.includes(selected)?selected:names[0]||''))
+ const progress=records.slice().sort((a,b)=>a.day.localeCompare(b.day))
+ const earliest=progress[0],latest=progress[progress.length-1]
  const last=new Map<string,string>()
  for(const lift of movements)if(!last.has(lift.group))last.set(lift.group,lift.day)
  const previous=new Date(date+'T12:00:00')
@@ -102,6 +104,7 @@ function Journal({date,go,mark}:{date:string,go:(s:string)=>void,mark:(b:boolean
   modify(i,{sets:lifts[i].sets.map((s,k)=>k===j?{...s,...patch}:s)})
  }
  return <>
+ {!draft&&latest&&<section className={panel}><h2 className="font-semibold">Progressão por exercício</h2><select className={field} aria-label="Exercício para comparar" value={names.includes(selected)?selected:names[0]} onChange={e=>select(e.target.value)}>{names.map(n=><option key={n}>{n}</option>)}</select><p className="text-sm">{progress.length} registros · primeira sessão {fmt(earliest.day)} · última {fmt(latest.day)}</p><div className="grid grid-cols-2 gap-2 text-sm"><p>Maior carga<br/><b>{kg(peak(earliest))} → {kg(peak(latest))}</b></p><p>Volume registrado<br/><b>{Math.round(volume(earliest))} → {Math.round(volume(latest))} kg × rep.</b></p></div><p className="text-sm">Na próxima sessão, tente manter a execução e progredir gradualmente em carga ou repetições. Compare o mesmo exercício e número semelhante de séries.</p></section>}
  {!draft&&<section className="bg-slate-900 text-white p-5 rounded-2xl space-y-3">
   <h2 className="font-semibold text-lg">Treino do dia</h2>
   <p>{sessions.length} registros · {sessions.reduce((n,s)=>n+s.minutes,0)} min · {sessions.reduce((n,s)=>n+(s.lifts?.length||0),0)} exercícios detalhados</p>

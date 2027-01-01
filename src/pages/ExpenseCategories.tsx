@@ -1,5 +1,5 @@
 // src/pages/ExpenseCategories.tsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Edit, Trash2, Check, X } from 'lucide-react';
 import apiService, { ApiError, ExpenseCategory as ExpenseCategoryType, ExpenseCategoryRequest, UpdateExpenseCategoryRequest } from '../services/ApiService';
 
@@ -13,6 +13,12 @@ const ExpenseCategories: React.FC = () => {
   const [editingName, setEditingName] = useState('');
   const [error, setError] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+  const editInput = useRef<HTMLInputElement>(null);
+  const editOpener = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (editingCategory) editInput.current?.focus();
+  }, [editingCategory]);
 
   const fetchExpenseCategories = async () => {
     setIsLoading(true);
@@ -93,6 +99,8 @@ const ExpenseCategories: React.FC = () => {
   const handleCancelEdit = () => {
     setEditingCategory(null);
     setEditingName('');
+    const row = editOpener.current?.closest('tr');
+    requestAnimationFrame(() => row?.querySelector<HTMLButtonElement>('button[aria-label^="Editar categoria"]')?.focus());
   };
 
   const handleUpdate = async () => {
@@ -132,10 +140,11 @@ const ExpenseCategories: React.FC = () => {
       </div>
 
       {error && (
-        <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
+        <div role="alert" className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg">
           <div className="flex justify-between items-center">
             <p className="text-red-600 text-sm">{error}</p>
             <button
+              aria-label="Fechar erro"
               onClick={() => setError('')}
               className="text-red-400 hover:text-red-600 ml-2"
             >
@@ -206,9 +215,15 @@ const ExpenseCategories: React.FC = () => {
                     <td data-label="Nome" className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                     {editingCategory?.id === category.id ? (
                         <input
+                          ref={editInput}
                           type="text"
+                          aria-label={`Novo nome da categoria ${category.name}`}
                           value={editingName}
                           onChange={(e) => setEditingName(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') { e.preventDefault(); void handleUpdate() }
+                            if (e.key === 'Escape') { e.preventDefault(); handleCancelEdit() }
+                          }}
                           className="input"
                         />
                       ) : (
@@ -219,19 +234,20 @@ const ExpenseCategories: React.FC = () => {
                       <div className="flex space-x-2">
                       {editingCategory?.id === category.id ? (
                           <>
-                            <button onClick={handleUpdate} className="text-green-600 hover:text-green-900 transition-colors">
+                            <button aria-label={`Salvar categoria ${category.name}`} onClick={handleUpdate} className="text-green-600 hover:text-green-900 transition-colors">
                               <Check className="h-4 w-4" />
                             </button>
-                            <button onClick={handleCancelEdit} className="text-red-600 hover:text-red-900 transition-colors">
+                            <button aria-label={`Cancelar edição de ${category.name}`} onClick={handleCancelEdit} className="text-red-600 hover:text-red-900 transition-colors">
                               <X className="h-4 w-4" />
                             </button>
                           </>
                         ) : (
                           <>
-                            <button onClick={() => handleEdit(category)} className="text-primary-600 hover:text-primary-900 transition-colors">
+                            <button aria-label={`Editar categoria ${category.name}`} onClick={e => { editOpener.current = e.currentTarget; handleEdit(category) }} className="text-primary-600 hover:text-primary-900 transition-colors">
                               <Edit className="h-4 w-4" />
                             </button>
                             <button
+                              aria-label={`Excluir categoria ${category.name}`}
                               onClick={() => handleDelete(category.id)}
                               className="text-red-600 hover:text-red-900 transition-colors"
                             >

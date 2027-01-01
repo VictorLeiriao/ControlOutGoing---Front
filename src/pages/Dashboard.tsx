@@ -85,15 +85,17 @@ const Dashboard: React.FC = () => {
       setIsLoadingIncomes(true);
       setIsLoadingInvestments(true);
       try {
-        const [expRes, incRes, invRes] = await Promise.all([
+        const [expRes, incRes, invRes] = await Promise.allSettled([
           apiService.getExpenses(dateParam).catch(emptyMonth),
           apiService.getUserIncomes(dateParam).catch(emptyMonth),
           apiService.getInvestmentsPerType(dateParam).catch(emptyMonth)
         ]);
         if (!active) return;
-        setExpenses(expRes.value);
-        setUserIncomes(incRes.value);
-        setInvestments(invRes.value);
+        setExpenses(expRes.status === 'fulfilled' ? expRes.value.value : []);
+        setUserIncomes(incRes.status === 'fulfilled' ? incRes.value.value : []);
+        setInvestments(invRes.status === 'fulfilled' ? invRes.value.value : []);
+        if ([expRes, incRes, invRes].some(result => result.status === 'rejected'))
+          setError('Alguns dados deste mês não puderam ser carregados. Reconecte e sincronize para atualizar.');
       } catch (err) {
         if (!active) return;
         setExpenses([]);
@@ -102,10 +104,11 @@ const Dashboard: React.FC = () => {
         setError('Dados incompletos para este mês. Reconecte ao servidor para atualizar os totais.');
       }
       finally {
-        if (!active) return;
-        setIsLoadingExpenses(false);
-        setIsLoadingIncomes(false);
-        setIsLoadingInvestments(false);
+        if (active) {
+          setIsLoadingExpenses(false);
+          setIsLoadingIncomes(false);
+          setIsLoadingInvestments(false);
+        }
       }
     };
     loadData();
@@ -155,16 +158,16 @@ const Dashboard: React.FC = () => {
   const isLoadingOverall = isLoadingExpenses || isLoadingIncomes || isLoadingCategories || isLoadingDebited || isLoadingInvestments;
 
   return (
-    <div className="space-y-4 sm:space-y-8">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Dashboard Financeiro</h1>
-        <p className="text-gray-600">Gestão integrada de gastos, rendas e investimentos</p>
+        <h1 className="text-3xl font-bold text-gray-900 mb-2">Financeiro</h1>
+        <p className="text-gray-600">Resumo do mês</p>
       </div>
 
       {error && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex justify-between items-center">
+        <div role="alert" className="p-4 bg-red-50 border border-red-200 rounded-lg flex justify-between items-center">
           <p className="text-red-600 text-sm">{error}</p>
-          <button onClick={() => setError('')} className="text-red-400 hover:text-red-600">×</button>
+          <button aria-label="Fechar erro" onClick={() => setError('')} className="text-red-400 hover:text-red-600">×</button>
         </div>
       )}
 
@@ -186,22 +189,22 @@ const Dashboard: React.FC = () => {
 
       {/* Cards de Resumo */}
       <div className="summary grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-6">
-        <div className="card p-6 bg-red-50 border border-red-200">
+        <div className="card rounded-2xl p-6 bg-red-50 border border-red-200">
           <h3 className="text-xs font-semibold text-red-700 uppercase mb-2">Total de Gastos</h3>
           <p className="text-2xl font-bold text-red-800">{isLoadingExpenses ? '...' : formatCurrency(totalExpenses)}</p>
         </div>
-        <div className="card p-6 bg-green-50 border border-green-200">
+        <div className="card rounded-2xl p-6 bg-green-50 border border-green-200">
           <h3 className="text-xs font-semibold text-green-700 uppercase mb-2">Total de Rendas</h3>
           <p className="text-2xl font-bold text-green-800">{isLoadingIncomes ? '...' : formatCurrency(totalIncomes)}</p>
           {!isLoadingIncomes && userIncomes.some(i => i.isRecurring) && <p className="text-xs text-green-700 mt-1">
             Recorrentes · {formatCurrency(userIncomes.filter(i => i.isRecurring).reduce((sum, i) => sum + i.value, 0))}
           </p>}
         </div>
-        <div className="card p-6 bg-indigo-50 border border-indigo-200">
+        <div className="card rounded-2xl p-6 bg-indigo-50 border border-indigo-200">
           <h3 className="text-xs font-semibold text-indigo-700 uppercase mb-2">Investimentos</h3>
           <p className="text-2xl font-bold text-indigo-800">{isLoadingInvestments ? '...' : formatCurrency(totalInvested)}</p>
         </div>
-        <div className="card p-6 bg-blue-50 border border-blue-200">
+        <div className="card rounded-2xl p-6 bg-blue-50 border border-blue-200">
           <h3 className="text-xs font-semibold text-blue-700 uppercase mb-2">Saldo Atual</h3>
           <p className="text-2xl font-bold text-blue-800">{isLoadingOverall ? '...' : formatCurrency(totalIncomes - totalExpenses - totalInvested)}</p>
         </div>
@@ -209,15 +212,23 @@ const Dashboard: React.FC = () => {
 
       <div className="card p-6">
         {/* Navegação por Abas */}
-        <div className="chart-tabs flex border-b border-gray-200 mb-6 overflow-x-auto">
-          <button onClick={() => setActiveTab('chart')} className={`px-6 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === 'chart' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>Gráfico de Gastos</button>
-          <button onClick={() => setActiveTab('debited')} className={`px-6 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === 'debited' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>Gastos por Débito</button>
-          <button onClick={() => setActiveTab('investments')} className={`px-6 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === 'investments' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>Investimentos</button>
+        <div className="chart-tabs flex border-b border-gray-200 mb-6 overflow-x-auto" role="tablist" aria-label="Detalhamento financeiro" onKeyDown={e => {
+          const tabs = ['chart','debited','investments'] as const
+          const index = tabs.indexOf(activeTab)
+          const next = e.key === 'ArrowRight' ? (index + 1) % tabs.length : e.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -1
+          if (next < 0) return
+          e.preventDefault()
+          setActiveTab(tabs[next])
+          e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+        }}>
+          <button id="finance-tab-chart" role="tab" aria-selected={activeTab === 'chart'} aria-controls="finance-panel-chart" tabIndex={activeTab === 'chart' ? 0 : -1} onClick={() => setActiveTab('chart')} className={`px-6 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === 'chart' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>Gráfico de Gastos</button>
+          <button id="finance-tab-debited" role="tab" aria-selected={activeTab === 'debited'} aria-controls="finance-panel-debited" tabIndex={activeTab === 'debited' ? 0 : -1} onClick={() => setActiveTab('debited')} className={`px-6 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === 'debited' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>Gastos por Débito</button>
+          <button id="finance-tab-investments" role="tab" aria-selected={activeTab === 'investments'} aria-controls="finance-panel-investments" tabIndex={activeTab === 'investments' ? 0 : -1} onClick={() => setActiveTab('investments')} className={`px-6 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${activeTab === 'investments' ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500'}`}>Investimentos</button>
         </div>
 
         <div className="sm:min-h-[450px]">
           {activeTab === 'chart' && (
-            <div className="h-60 sm:h-[450px]">
+            <div id="finance-panel-chart" role="tabpanel" aria-labelledby="finance-tab-chart" tabIndex={0} className="h-60 sm:h-[450px]">
               {chartData.length > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
@@ -233,7 +244,7 @@ const Dashboard: React.FC = () => {
           )}
 
           {activeTab === 'debited' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div id="finance-panel-debited" role="tabpanel" aria-labelledby="finance-tab-debited" tabIndex={0} className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {debitedSummaryDetailed.map((deb, idx) => (
                 <div key={idx} className="p-6 border border-gray-100 bg-gray-50/30 rounded-3xl">
                   <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
@@ -266,7 +277,7 @@ const Dashboard: React.FC = () => {
           )}
 
           {activeTab === 'investments' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div id="finance-panel-investments" role="tabpanel" aria-labelledby="finance-tab-investments" tabIndex={0} className="grid grid-cols-1 md:grid-cols-2 gap-8">
               {investments.map((inv) => (
                 <div key={inv.idInvestmentType} className="p-6 border border-indigo-50 bg-indigo-50/30 rounded-3xl">
                   <div className="flex flex-wrap gap-2 justify-between items-start mb-4">

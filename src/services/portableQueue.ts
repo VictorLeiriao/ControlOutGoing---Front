@@ -1,5 +1,56 @@
+import {archive,prefix,unsent,valid,versionKeys,Version} from './diarySync'
+export type Copy={name:string,body:string,revision:number,history?:boolean}
+export function recoverDiary(copies:Copy[],owner:string){
+ if(!owner||owner!==session()?.owner)throw Error('Conta diferente.')
+ let added=0
+ for(const doc of copies){
+  if(doc.history){archive(doc.name,doc.body,'import',doc.revision);continue}
+  const key=prefix()+doc.name
+  if(localStorage.getItem(key)!==null){
+   if(localStorage.getItem(key)!==doc.body)archive(doc.name,doc.body,'import',doc.revision)
+   continue
+  }
+  localStorage.setItem('dirty.'+key,'yes')
+  localStorage.setItem('rev.'+key,String(doc.revision))
+  localStorage.setItem(key,doc.body)
+  added++
+ }
+ window.dispatchEvent(new Event('diary-status'))
+ window.dispatchEvent(new Event('personal-refresh'))
+ return added
+}
 import type { Pending, Fields, Kind } from './expenseQueue'
 import { session } from './expenseQueue'
+import {familyKey,familyQueueItems,FamilyKind} from './familySync'
+
+export type FamilyCopy={space:string,name:FamilyKind,base:{id:string,[key:string]:unknown}[],rows:{id:string,[key:string]:unknown}[]}
+const familyKinds:FamilyKind[]=['agenda','tasks','expenses','meals','shopping','houseDocs']
+const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+function familyRows(rows:unknown):rows is FamilyCopy['rows']{
+ return Array.isArray(rows)&&rows.every(row=>row&&typeof row==='object'&&typeof row.id==='string'&&row.id.length>0)&&new Set(rows.map(row=>row.id)).size===rows.length
+}
+export function familyPendingCopies():FamilyCopy[]{
+ const owner=session()?.owner
+ if(!owner)return []
+ return familyQueueItems().map(({space,name})=>{
+  const value=JSON.parse(localStorage.getItem(familyKey(owner,space,name))||'{}')
+  const doc=Array.isArray(value)?{base:[],rows:value}:value
+  if(!familyRows(doc.base)||!familyRows(doc.rows))throw Error('Fila familiar inválida. Revise-a antes de exportar.')
+  return {space,name,base:doc.base,rows:doc.rows}
+ })
+}
+export function recoverFamily(copies:FamilyCopy[],owner:string){
+ if(!owner||owner!==session()?.owner)throw Error('Conta diferente.')
+ let added=0
+ for(const copy of copies){
+  const key=familyKey(owner,copy.space,copy.name)
+  if(localStorage.getItem(key)!==null)continue
+  localStorage.setItem(key,JSON.stringify({base:copy.base,rows:copy.rows}))
+  added++
+ }
+ if(added)window.dispatchEvent(new Event('family-queue-changed'))
+ return added
+}
 
 const encoder = new TextEncoder()
 const magic = encoder.encode('FINPWA01')
@@ -15,10 +66,16 @@ async function fileKey(password: string, salt: Uint8Array) {
 
 export async function exportQueue(rows: Pending[], password: string) {
   const owner = session()?.owner
-  if (!owner || !rows.length || rows.some(row => row.owner !== owner)) throw Error('Confira a conta e a fila.')
+  const family=familyPendingCopies()
+  const personal:Copy[]=unsent().map(key=>({name:key.slice(prefix().length),body:localStorage.getItem(key)!,revision:Number(localStorage.getItem('rev.'+key)||0)}))
+  for(const key of versionKeys()){
+   const {name,body,revision}=JSON.parse(localStorage.getItem(key)!) as Version
+   personal.push({name,body,revision,history:true})
+  }
+  if (!owner || (!rows.length&&!personal.length&&!family.length) || rows.some(row => row.owner !== owner)) throw Error('Confira a conta e a fila.')
   const salt = crypto.getRandomValues(new Uint8Array(16))
   const iv = crypto.getRandomValues(new Uint8Array(12))
-  const raw = encoder.encode(JSON.stringify({owner,rows}))
+  const raw = encoder.encode(JSON.stringify({owner,rows,personal,family}))
   if (raw.length + 52 > limit) throw Error('O arquivo ultrapassa 10 MB.')
   const encrypted = await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:magic}, await fileKey(password,salt), raw)
   return new Blob([magic,salt,iv,encrypted], {type:'application/octet-stream'})
@@ -41,9 +98,11 @@ export async function importQueue(file: File, password:string) {
   const key = await fileKey(password,bytes.slice(8,24))
   const plain = await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(24,36),additionalData:magic}, key, bytes.slice(36))
     .catch(()=>{throw Error('Senha incorreta ou arquivo danificado.')})
-  const {owner,rows} = JSON.parse(new TextDecoder().decode(plain)) as {owner:string,rows:Pending[]}
+  const {owner,rows,personal=[],family=[]} = JSON.parse(new TextDecoder().decode(plain)) as {owner:string,rows:Pending[],personal?:Copy[],family?:FamilyCopy[]}
   if (!owner || owner !== session()?.owner) throw Error('Este arquivo pertence a outra conta.')
-  if (!Array.isArray(rows) || rows.length === 0) throw Error('Arquivo sem operações.')
+  if(!Array.isArray(personal)||personal.some(d=>(!valid.test(d.name)&&!(d.history&&/^finance\.(income|expense|investment)$/.test(d.name)))||typeof d.body!=='string'||!Array.isArray(JSON.parse(d.body))||!Number.isSafeInteger(d.revision)||d.revision<0))throw Error('Diário inválido.')
+  if(!Array.isArray(family)||family.some(copy=>!copy||!uuid.test(copy.space)||!familyKinds.includes(copy.name)||!familyRows(copy.base)||!familyRows(copy.rows))||new Set(family.map(copy=>copy.space+':'+copy.name)).size!==family.length)throw Error('Fila familiar inválida.')
+  if (!Array.isArray(rows) || (!rows.length&&!personal.length&&!family.length)) throw Error('Arquivo sem operações.')
   const keys = new Set<string>()
   for (const row of rows) {
     const op = row?.change
@@ -56,5 +115,5 @@ export async function importQueue(file: File, password:string) {
       throw Error('Há uma operação inválida no arquivo. Nada foi importado.')
     keys.add(row.key)
   }
-  return rows
+  return {rows,personal,family,owner}
 }

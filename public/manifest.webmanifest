@@ -3,6 +3,12 @@
   "short_name": "FinanceApp",
   "lang": "pt-BR",
   "start_url": "/",
+  "shortcuts": [
+    {"name":"Gasto","url":"/expenses"},
+    {"name":"Água","url":"/nutricao?abrir=agua"},
+    {"name":"Treino","url":"/treinos"},
+    {"name":"Agenda","url":"/agenda"}
+  ],
   "scope": "/",
   "display": "standalone",
   "theme_color": "#1d4ed8",
