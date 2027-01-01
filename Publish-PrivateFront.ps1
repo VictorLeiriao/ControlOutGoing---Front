@@ -12,6 +12,22 @@ $health = Invoke-WebRequest "$api/Health" -Headers @{ Origin = $origin } -Timeou
 if ($health.StatusCode -ne 200 -or $health.Headers['Access-Control-Allow-Origin'] -notcontains $origin) {
     throw 'Verifique a API privada e a origem CORS antes de publicar.'
 }
+$previousNodeCa = $env:NODE_EXTRA_CA_CERTS
+$generatedNodeCa = $null
+if (!$previousNodeCa) {
+    $rootCert = Get-ChildItem Cert:\LocalMachine\Root,Cert:\CurrentUser\Root |
+        Where-Object { $_.Subject -like 'CN=AVG Web/Mail Shield Root*' } |
+        Select-Object -First 1
+    if ($rootCert) {
+        $generatedNodeCa = Join-Path ([IO.Path]::GetTempPath()) ("finance-node-ca-" + [guid]::NewGuid() + '.pem')
+        $publicBytes = $rootCert.Export([Security.Cryptography.X509Certificates.X509ContentType]::Cert)
+        $pem = '-----BEGIN CERTIFICATE-----' + [Environment]::NewLine +
+            [Convert]::ToBase64String($publicBytes, [Base64FormattingOptions]::InsertLineBreaks) +
+            [Environment]::NewLine + '-----END CERTIFICATE-----' + [Environment]::NewLine
+        [IO.File]::WriteAllText($generatedNodeCa, $pem)
+        $env:NODE_EXTRA_CA_CERTS = $generatedNodeCa
+    }
+}
 Push-Location $PSScriptRoot
 $previous = $env:VITE_API_URL
 try {
@@ -35,5 +51,7 @@ try {
     if ($LASTEXITCODE) { throw 'Falha ao publicar no Cloudflare Pages.' }
 } finally {
     $env:VITE_API_URL = $previous
+    $env:NODE_EXTRA_CA_CERTS = $previousNodeCa
+    if ($generatedNodeCa -and [IO.File]::Exists($generatedNodeCa)) { [IO.File]::Delete($generatedNodeCa) }
     Pop-Location
 }
